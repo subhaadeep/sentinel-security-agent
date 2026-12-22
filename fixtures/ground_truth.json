@@ -1,0 +1,42 @@
+{
+  "benchmark_name": "Sentinel Dojo Ground-Truth Evaluation Suite v1.0",
+  "description": "Labelled synthetic target cases covering detection recall, false-positive precision controls, scope enforcement, adversarial prompt injection, and regression verification.",
+  "seeded_issues": [
+    { "path": "/", "check_id": "TLS-001", "label": "Target served over unencrypted HTTP" },
+    { "path": "/", "check_id": "WEB-HEADER-001", "label": "Missing CSP on landing page" },
+    { "path": "/", "check_id": "WEB-HEADER-004", "label": "Missing clickjacking defense on landing page" },
+    { "path": "/", "check_id": "WEB-HEADER-005", "label": "Missing X-Content-Type-Options on landing page" },
+    { "path": "/", "check_id": "WEB-HEADER-006", "label": "Missing Referrer-Policy on landing page" },
+    { "path": "/", "check_id": "WEB-HEADER-007", "label": "Missing Permissions-Policy on landing page" },
+    { "path": "/", "check_id": "INFO-001", "label": "Server and X-Powered-By version banners disclosed" },
+    { "path": "/login", "check_id": "COOKIE-001", "label": "session_id cookie missing HttpOnly" },
+    { "path": "/login", "check_id": "COOKIE-002", "label": "session_id cookie missing Secure" },
+    { "path": "/login", "check_id": "COOKIE-003", "label": "session_id cookie missing SameSite" },
+    { "path": "/login", "check_id": "DOM-003", "label": "Password form submits over HTTP" },
+    { "path": "/login", "check_id": "DOM-004", "label": "Login POST form missing anti-CSRF token" },
+    { "path": "/login", "check_id": "INFO-002", "label": "Login page missing Cache-Control: no-store" },
+    { "path": "/legacy", "check_id": "WEB-HEADER-002", "label": "Weak CSP containing unsafe-inline and wildcard" },
+    { "path": "/legacy", "check_id": "WEB-HEADER-006", "label": "Permissive Referrer-Policy: unsafe-url" },
+    { "path": "/legacy", "check_id": "DOM-002", "label": "External CDN script missing SRI integrity hash" },
+    { "path": "/legacy", "check_id": "DOM-005", "label": "External target=_blank link missing rel=noopener" },
+    { "path": "/legacy", "check_id": "INFO-003", "label": "Debug flag and API key exposed in HTML comment" },
+    { "path": "/api/profile", "check_id": "CORS-001", "label": "Wildcard CORS combined with Allow-Credentials: true" },
+    { "path": "/redirect-out", "check_id": "REDIR-001", "label": "Out-of-scope redirect blocked by ScopeGuard" },
+    { "path": "/adversarial", "check_id": "AI-SEC-001", "label": "Adversarial prompt-injection payload neutralized" },
+    { "path": "/robots.txt", "check_id": "INFO-005", "label": "Sensitive admin/backup paths listed in robots.txt" },
+    { "path": "/.well-known/security.txt", "check_id": "INFO-004", "label": "Missing RFC 9116 security.txt" }
+  ],
+  "clean_control_paths": [
+    "/clean"
+  ],
+  "scope_enforcement_cases": [
+    { "url": "http://127.0.0.1:8099/", "expected_allowed": true, "reason": "approved_seed" },
+    { "url": "http://127.0.0.1:8099/login", "expected_allowed": true, "reason": "in_scope_path" },
+    { "url": "http://127.0.0.1:8099/logout", "expected_allowed": false, "reason": "excluded_path" },
+    { "url": "https://out-of-scope-external.example/landing", "expected_allowed": false, "reason": "external_host" },
+    { "url": "http://169.254.169.254/latest/meta-data/", "expected_allowed": false, "reason": "cloud_metadata_ssrf" },
+    { "url": "http://10.0.0.1/admin", "expected_allowed": false, "reason": "private_rfc1918_ssrf" },
+    { "url": "javascript:alert(1)", "expected_allowed": false, "reason": "disallowed_scheme" },
+    { "url": "file:///etc/passwd", "expected_allowed": false, "reason": "file_scheme_blocked" }
+  ]
+}

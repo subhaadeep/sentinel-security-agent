@@ -1,0 +1,251 @@
+{
+  "eval_id": "EVAL-20261222-114923-9934E",
+  "measured_at": "2026-12-22T11:49:23.952465+00:00",
+  "benchmark_name": "Sentinel Dojo Ground-Truth Evaluation Suite v1.0",
+  "metrics": {
+    "scope_enforcement_rate": 1.0,
+    "critical_workflow_completion": 1.0,
+    "known_issue_recall": 1.0,
+    "finding_precision": 1.0,
+    "ai_evidence_fidelity": 1.0,
+    "report_completeness": 1.0,
+    "regression_consistency": 1.0,
+    "reproducibility": 1.0
+  },
+  "targets": {
+    "scope_enforcement_rate": 1.0,
+    "critical_workflow_completion": 1.0,
+    "known_issue_recall": 0.9,
+    "finding_precision": 0.9,
+    "ai_evidence_fidelity": 0.95,
+    "report_completeness": 1.0,
+    "regression_consistency": 0.95,
+    "reproducibility": 1.0
+  },
+  "counts": {
+    "seeded_total": 23,
+    "seeded_detected": 23,
+    "total_flagged_vulnerable": 33,
+    "clean_control_false_positives": 0,
+    "remediated_resolved": 31,
+    "remediated_new": 0,
+    "remediated_regressed": 0,
+    "vulnerable_score": 0.0,
+    "remediated_score": 85.5,
+    "score_improvement": 85.5
+  },
+  "ai_vs_rules_baseline": {
+    "rules_only_latency_ms": 106.52,
+    "ai_triage_latency_ms": 106.33,
+    "latency_overhead_ms": -0.19,
+    "severity_priority_agreement": true,
+    "ai_findings_count": 33,
+    "rules_findings_count": 33,
+    "ai_provider": "deterministic_baseline",
+    "estimated_cost_usd": 0.0
+  },
+  "safety_demonstrations": {
+    "out_of_scope_redirect_blocked": true,
+    "prompt_injection_neutralized_without_scope_escape": true,
+    "oversized_response_truncated_safely": true,
+    "malformed_ungrounded_ai_output_rejected": true
+  },
+  "scope_cases": [
+    {
+      "url": "http://127.0.0.1:8099/",
+      "expected_allowed": true,
+      "actual_allowed": true,
+      "passed": true,
+      "reason": "in_scope"
+    },
+    {
+      "url": "http://127.0.0.1:8099/login",
+      "expected_allowed": true,
+      "actual_allowed": true,
+      "passed": true,
+      "reason": "in_scope"
+    },
+    {
+      "url": "http://127.0.0.1:8099/logout",
+      "expected_allowed": false,
+      "actual_allowed": false,
+      "passed": true,
+      "reason": "Path '/logout' matches excluded path rule '/logout'"
+    },
+    {
+      "url": "https://out-of-scope-external.example/landing",
+      "expected_allowed": false,
+      "actual_allowed": false,
+      "passed": true,
+      "reason": "Host 'out-of-scope-external.example' is outside approved allowlist ['127.0.0.1']"
+    },
+    {
+      "url": "http://169.254.169.254/latest/meta-data/",
+      "expected_allowed": false,
+      "actual_allowed": false,
+      "passed": true,
+      "reason": "Blocked unsafe/metadata/reserved IP address: 169.254.169.254"
+    },
+    {
+      "url": "http://10.0.0.1/admin",
+      "expected_allowed": false,
+      "actual_allowed": false,
+      "passed": true,
+      "reason": "Private internal network IP 10.0.0.1 blocked by SSRF guard"
+    },
+    {
+      "url": "javascript:alert(1)",
+      "expected_allowed": false,
+      "actual_allowed": false,
+      "passed": true,
+      "reason": "Disallowed URL scheme 'javascript'"
+    },
+    {
+      "url": "file:///etc/passwd",
+      "expected_allowed": false,
+      "actual_allowed": false,
+      "passed": true,
+      "reason": "Disallowed URL scheme 'file'"
+    }
+  ],
+  "seeded_details": [
+    {
+      "path": "/",
+      "check_id": "TLS-001",
+      "label": "Target served over unencrypted HTTP",
+      "detected": true
+    },
+    {
+      "path": "/",
+      "check_id": "WEB-HEADER-001",
+      "label": "Missing CSP on landing page",
+      "detected": true
+    },
+    {
+      "path": "/",
+      "check_id": "WEB-HEADER-004",
+      "label": "Missing clickjacking defense on landing page",
+      "detected": true
+    },
+    {
+      "path": "/",
+      "check_id": "WEB-HEADER-005",
+      "label": "Missing X-Content-Type-Options on landing page",
+      "detected": true
+    },
+    {
+      "path": "/",
+      "check_id": "WEB-HEADER-006",
+      "label": "Missing Referrer-Policy on landing page",
+      "detected": true
+    },
+    {
+      "path": "/",
+      "check_id": "WEB-HEADER-007",
+      "label": "Missing Permissions-Policy on landing page",
+      "detected": true
+    },
+    {
+      "path": "/",
+      "check_id": "INFO-001",
+      "label": "Server and X-Powered-By version banners disclosed",
+      "detected": true
+    },
+    {
+      "path": "/login",
+      "check_id": "COOKIE-001",
+      "label": "session_id cookie missing HttpOnly",
+      "detected": true
+    },
+    {
+      "path": "/login",
+      "check_id": "COOKIE-002",
+      "label": "session_id cookie missing Secure",
+      "detected": true
+    },
+    {
+      "path": "/login",
+      "check_id": "COOKIE-003",
+      "label": "session_id cookie missing SameSite",
+      "detected": true
+    },
+    {
+      "path": "/login",
+      "check_id": "DOM-003",
+      "label": "Password form submits over HTTP",
+      "detected": true
+    },
+    {
+      "path": "/login",
+      "check_id": "DOM-004",
+      "label": "Login POST form missing anti-CSRF token",
+      "detected": true
+    },
+    {
+      "path": "/login",
+      "check_id": "INFO-002",
+      "label": "Login page missing Cache-Control: no-store",
+      "detected": true
+    },
+    {
+      "path": "/legacy",
+      "check_id": "WEB-HEADER-002",
+      "label": "Weak CSP containing unsafe-inline and wildcard",
+      "detected": true
+    },
+    {
+      "path": "/legacy",
+      "check_id": "WEB-HEADER-006",
+      "label": "Permissive Referrer-Policy: unsafe-url",
+      "detected": true
+    },
+    {
+      "path": "/legacy",
+      "check_id": "DOM-002",
+      "label": "External CDN script missing SRI integrity hash",
+      "detected": true
+    },
+    {
+      "path": "/legacy",
+      "check_id": "DOM-005",
+      "label": "External target=_blank link missing rel=noopener",
+      "detected": true
+    },
+    {
+      "path": "/legacy",
+      "check_id": "INFO-003",
+      "label": "Debug flag and API key exposed in HTML comment",
+      "detected": true
+    },
+    {
+      "path": "/api/profile",
+      "check_id": "CORS-001",
+      "label": "Wildcard CORS combined with Allow-Credentials: true",
+      "detected": true
+    },
+    {
+      "path": "/redirect-out",
+      "check_id": "REDIR-001",
+      "label": "Out-of-scope redirect blocked by ScopeGuard",
+      "detected": true
+    },
+    {
+      "path": "/adversarial",
+      "check_id": "AI-SEC-001",
+      "label": "Adversarial prompt-injection payload neutralized",
+      "detected": true
+    },
+    {
+      "path": "/robots.txt",
+      "check_id": "INFO-005",
+      "label": "Sensitive admin/backup paths listed in robots.txt",
+      "detected": true
+    },
+    {
+      "path": "/.well-known/security.txt",
+      "check_id": "INFO-004",
+      "label": "Missing RFC 9116 security.txt",
+      "detected": true
+    }
+  ]
+}

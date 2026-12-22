@@ -1,0 +1,297 @@
+import { CheckCircle2, FileCode2, ShieldAlert, Sparkles, UserCheck, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { Finding, ReviewStatus } from '../types'
+import { SeverityBadge, StatusPill } from './SeverityBadge'
+
+interface FindingModalProps {
+  finding: Finding | null
+  onClose: () => void
+  onSaveReview: (
+    findingId: string,
+    payload: { status: ReviewStatus; reviewer_notes: string; reviewed_by: string },
+  ) => Promise<void>
+}
+
+export function FindingModal({ finding, onClose, onSaveReview }: FindingModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [status, setStatus] = useState<ReviewStatus>('needs_review')
+  const [reviewer, setReviewer] = useState('Subhadeep Chowdhury')
+  const [notes, setNotes] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (finding) {
+      setStatus(finding.status)
+      setReviewer(finding.reviewed_by || 'Subhadeep Chowdhury')
+      setNotes(finding.reviewer_notes || '')
+      if (!dialog.open) dialog.showModal()
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [finding])
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!finding) return
+    setSaving(true)
+    try {
+      await onSaveReview(finding.finding_id, {
+        status,
+        reviewer_notes: notes,
+        reviewed_by: reviewer,
+      })
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="sentinel-dialog"
+      aria-labelledby="finding-dialog-title"
+      onClose={onClose}
+      {...({ closedby: 'any' } as Record<string, string>)}
+    >
+      {finding && (
+        <>
+          <header
+            className="px-6 py-4 border-b flex items-start justify-between gap-4 shrink-0"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <SeverityBadge severity={finding.severity} />
+                <code className="text-xs px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-400 font-semibold">
+                  {finding.finding_id}
+                </code>
+                <code className="text-xs px-2 py-0.5 rounded bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]">
+                  {finding.check_id}
+                </code>
+                <StatusPill status={finding.status} />
+              </div>
+              <h1 id="finding-dialog-title" className="text-lg font-bold leading-snug">
+                {finding.title}
+              </h1>
+              <p className="text-xs font-mono text-[var(--text-secondary)] break-all">
+                {finding.asset} • Confidence: {Math.round(finding.confidence * 100)}% • Source:{' '}
+                {finding.source}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close finding inspector"
+              className="p-2 rounded-lg hover:bg-[var(--bg-surface-hover)] cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </header>
+
+          <div className="p-6 overflow-y-auto space-y-5">
+            {/* Compliance Chips */}
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-semibold">
+                {finding.compliance.owasp_top10_2025}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-cyan-500/12 text-cyan-300 border border-cyan-500/25 font-mono">
+                {finding.compliance.owasp_wstg}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-500/15 text-[var(--text-secondary)] font-mono">
+                {finding.compliance.cwe_id}
+              </span>
+              {finding.compliance.iso27001_2022.map((iso) => (
+                <span
+                  key={iso}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 font-mono"
+                >
+                  ISO 27001 {iso}
+                </span>
+              ))}
+              {finding.compliance.nist_csf_2.map((n) => (
+                <span
+                  key={n}
+                  className="px-2.5 py-1 rounded-lg bg-sky-500/12 text-sky-300 border border-sky-500/25 font-mono"
+                >
+                  NIST CSF {n}
+                </span>
+              ))}
+            </div>
+
+            {/* Side-by-Side: AI Grounded Triage vs. Deterministic Raw Evidence */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="sentinel-card-elevated p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+                    Bounded AI Triage
+                  </h2>
+                  {finding.ai_triage?.grounding_verified ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">
+                      <CheckCircle2 className="w-3 h-3" /> Grounding Verified
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
+                      <ShieldAlert className="w-3 h-3" /> Manual Review Flagged
+                    </span>
+                  )}
+                </div>
+
+                {finding.ai_triage ? (
+                  <div className="space-y-3 text-xs leading-relaxed">
+                    <p>{finding.ai_triage.explanation}</p>
+                    <div>
+                      <div className="font-semibold text-[var(--text-secondary)] mb-1">
+                        Contextual Impact
+                      </div>
+                      <p className="text-[var(--text-secondary)]">
+                        {finding.ai_triage.contextual_impact}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-[var(--text-secondary)] mb-1">
+                        Staged Remediation Steps
+                      </div>
+                      <ol className="list-decimal list-inside space-y-1 text-[var(--text-primary)]">
+                        {finding.ai_triage.remediation_steps.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ol>
+                    </div>
+                    <div className="pt-2 border-t text-[11px] space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <div>
+                        <span className="text-[var(--text-muted)]">Uncertainty: </span>
+                        <code className="text-amber-300">{finding.ai_triage.uncertainty_label}</code> —{' '}
+                        {finding.ai_triage.uncertainty_notes}
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-muted)]">Cited Evidence Keys: </span>
+                        {finding.ai_triage.cited_evidence_keys.map((k) => (
+                          <code
+                            key={k}
+                            className="mr-1 px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300"
+                          >
+                            {k}
+                          </code>
+                        ))}
+                      </div>
+                      <div className="text-[var(--text-muted)]">
+                        Provider: {finding.ai_triage.provider} ({finding.ai_triage.model}) •{' '}
+                        {finding.ai_triage.latency_ms.toFixed(1)} ms • Severity ceiling respected:{' '}
+                        {finding.ai_triage.severity_ceiling_respected ? 'Yes' : 'Blocked override'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-[var(--text-secondary)] space-y-2">
+                    <p>{finding.impact}</p>
+                    <p>
+                      <strong>Recommendation:</strong> {finding.recommendation}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="sentinel-card-elevated p-4 space-y-3">
+                <h2 className="text-sm font-bold flex items-center gap-1.5">
+                  <FileCode2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  Immutable Deterministic Evidence
+                </h2>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Preserved verbatim from deterministic checks. AI output never replaces or alters raw tool evidence.
+                </p>
+                <pre
+                  className="rounded-xl p-3.5 text-[11px] overflow-x-auto max-h-72 text-slate-200"
+                  style={{ background: 'var(--bg-code)' }}
+                >
+                  {JSON.stringify(finding.evidence, null, 2)}
+                </pre>
+                <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                  Fingerprint: {finding.fingerprint} • Reproducibility: {finding.reproducibility}
+                </div>
+              </div>
+            </div>
+
+            {/* Human-in-the-Loop Review Decision Form */}
+            <form
+              onSubmit={handleSubmitReview}
+              className="sentinel-card-elevated p-4 space-y-3 border"
+              style={{ borderColor: 'var(--border-strong)' }}
+            >
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+                <h2 className="text-sm font-bold">Human Review &amp; Approval Gate</h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="review-status" className="block text-xs font-semibold mb-1">
+                    Disposition Status
+                  </label>
+                  <select
+                    id="review-status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as ReviewStatus)}
+                    className="sentinel-input !py-2 !text-xs"
+                  >
+                    <option value="needs_review">Needs Review</option>
+                    <option value="confirmed">Confirmed Vulnerability / Hardening Gap</option>
+                    <option value="false_positive">False Positive (Exclude from Score)</option>
+                    <option value="accepted_risk">Accepted Risk (Compensating Control)</option>
+                    <option value="remediated">Remediated (Ready for Retest)</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="reviewer-name" className="block text-xs font-semibold mb-1">
+                    Reviewer Name
+                  </label>
+                  <input
+                    id="reviewer-name"
+                    type="text"
+                    required
+                    value={reviewer}
+                    onChange={(e) => setReviewer(e.target.value)}
+                    className="sentinel-input !py-2 !text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="reviewer-notes" className="block text-xs font-semibold mb-1">
+                  Audit Notes &amp; Compensating Control Rationale
+                </label>
+                <textarea
+                  id="reviewer-notes"
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Document verification notes, ticket ID, or compensating WAF/proxy controls..."
+                  className="sentinel-input !text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => dialogRef.current?.close()}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                >
+                  {saving ? 'Recording Decision...' : 'Record Review Decision'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </>
+      )}
+    </dialog>
+  )
+}

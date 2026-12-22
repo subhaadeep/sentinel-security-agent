@@ -1,0 +1,112 @@
+"""Application settings and safe scan profile loader."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_DIR = PROJECT_ROOT / "config"
+DEFAULT_DATA_DIR = PROJECT_ROOT / "sentinel_data"
+
+
+class Settings(BaseSettings):
+    """Runtime settings loaded from environment variables or .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Storage (SQLite default; PostgreSQL/MySQL/Altare via SENTINEL_DATABASE_URL)
+    database_url: str = Field(
+        default=f"sqlite:///{(DEFAULT_DATA_DIR / 'sentinel.db').as_posix()}",
+        alias="SENTINEL_DATABASE_URL",
+    )
+
+    # AI Triage provider settings
+    llm_provider: str = Field(default="auto", alias="SENTINEL_LLM_PROVIDER")
+    llm_model: str = Field(default="", alias="SENTINEL_LLM_MODEL")
+    gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
+    ollama_base_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_BASE_URL")
+
+    # Server
+    host: str = Field(default="127.0.0.1", alias="SENTINEL_HOST")
+    port: int = Field(default=8080, alias="SENTINEL_PORT")
+    dojo_port: int = Field(default=8099, alias="SENTINEL_DOJO_PORT")
+
+    # Safety defaults
+    default_user_agent: str = Field(
+        default="Sentinel-Security-Agent/1.0 (+authorized-assessment; non-destructive)",
+        alias="SENTINEL_DEFAULT_USER_AGENT",
+    )
+    max_response_bytes: int = Field(default=2_097_152, alias="SENTINEL_MAX_RESPONSE_BYTES")
+    default_timeout_seconds: float = Field(default=8.0, alias="SENTINEL_DEFAULT_TIMEOUT_SECONDS")
+    enable_zap_execution: bool = Field(default=False, alias="SENTINEL_ENABLE_ZAP_EXECUTION")
+
+    def resolve_active_llm_provider(self) -> tuple[str, str]:
+        """Return (provider_name, model_name) without leaking secrets."""
+        pref = (self.llm_provider or "auto").strip().lower()
+        if pref == "deterministic":
+            return ("deterministic_baseline", "sentinel-evidence-rules-v1")
+        if pref == "gemini" and self.gemini_api_key:
+            return ("gemini", self.llm_model or "gemini-2.5-flash")
+        if pref == "openai" and self.openai_api_key:
+            return ("openai", self.llm_model or "gpt-4o-mini")
+        if pref == "anthropic" and self.anthropic_api_key:
+            return ("anthropic", self.llm_model or "claude-3-5-haiku-latest")
+        if pref == "ollama":
+            return ("ollama", self.llm_model or "llama3.1:8b")
+
+        if pref == "auto":
+            if self.gemini_api_key:
+                return ("gemini", self.llm_model or "gemini-2.5-flash")
+            if self.openai_api_key:
+                return ("openai", self.llm_model or "gpt-4o-mini")
+            if self.anthropic_api_key:
+                return ("anthropic", self.llm_model or "claude-3-5-haiku-latest")
+
+        return ("deterministic_baseline", "sentinel-evidence-rules-v1")
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached runtime settings."""
+    DEFAULT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return Settings()
+
+
+def load_scan_profiles() -> dict[str, dict[str, Any]]:
+    """Load safe scan profiles from config/scan_profiles.yaml."""
+    profiles_path = CONFIG_DIR / "scan_profiles.yaml"
+    if not profiles_path.exists():
+        return {
+            "passive_standard": {
+                "label": "Passive Standard Assessment",
+                "description": "Balanced non-destructive assessment.",
+                "max_pages": 30,
+                "max_depth": 2,
+                "max_requests": 60,
+                "rate_limit_rps": 2.0,
+                "concurrency": 3,
+                "timeout_seconds": 10.0,
+                "max_response_bytes": 2_097_152,
+                "follow_redirects": True,
+                "max_redirects": 5,
+                "check_dns_posture": True,
+                "check_well_known": True,
+                "allow_localhost": False,
+                "active_mode": False,
+            }
+        }
+    with profiles_path.open("r", encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh) or {}
+    return raw.get("profiles", {})

@@ -1,0 +1,55 @@
+# Sentinel System Architecture & Data Flow
+
+> **Core Design Principle:** *The AI interprets evidence; deterministic tools establish observations; explicit policy controls what the agent is allowed to do.*
+
+## 1. Constrained 9-Stage Pipeline (Fig. 5.1 Implementation)
+
+Sentinel rejects free-running autonomous agents with unrestricted shell/network access in favor of an observable, policy-gated state machine (`sentinel/pipeline.py`):
+
+```mermaid
+flowchart TD
+    A["1. Authorized Target & ScopeConfig<br/>(Written Auth Gate, Allowlist, Exclusions, Budget)"] --> B["2. ScopeGuard & Rate Scheduler<br/>(Domain/IP/SSRF Guard, Per-Hop Redirect Validator, Audit Log)"]
+    B --> C["3. Bounded Discovery & TLS Collector<br/>(httpx Streaming Size Cap, Hard Timeout, robots/sitemap/HTML)"]
+    C --> D["4. Deterministic Inspection Engine<br/>(TLS, Headers, Deep CSP AST, Cookies, CORS, DOM/SRI, DNS, ZAP)"]
+    D --> E["5. Prompt-Injection Defense Shield<br/>(PromptGuard Scan, Untrusted Delimiters, AI-SEC-001 Telemetry)"]
+    E --> F["6. Evidence Normalization & Deduplication<br/>(Canonical Finding Schema, SHA-256 Fingerprints, F-0001 IDs)"]
+    F --> G["7. Bounded AI Triage<br/>(Gemini / OpenAI / Anthropic / Ollama / Deterministic Fallback)"]
+    G --> H["8. Evidence-Grounding & Severity Gate<br/>(Citation Verifier, Anti-Severity-Elevation, Uncertainty Labels)"]
+    H --> I["9. Human Review, Storage & Reporting<br/>(SQLite / Altare PostgreSQL, Command Center UI, HTML/JSON/SARIF/Diff)"]
+```
+
+## 2. Module Responsibilities
+
+| Package | Responsibility | Key Safety Guarantee |
+| --- | --- | --- |
+| `sentinel/discovery/scope_guard.py` | Authorization gate, domain allowlist, path exclusions, SSRF/cloud-metadata IP blocking, per-hop redirect validation, request budget | Blocks non-HTTP schemes, private RFC1918/metadata IPs, excluded paths, and out-of-scope redirects before any request leaves the host |
+| `sentinel/discovery/crawler.py` | Bounded BFS discovery, streaming body cap (`max_response_bytes`), wall-clock `asyncio.timeout`, TLS handshake metadata, `robots.txt`/`sitemap.xml`/`security.txt` | Uses `follow_redirects=False` and validates every redirect hop manually; truncates oversized bodies without OOM |
+| `sentinel/checks/` | Deterministic passive rules (`TLS-*`, `WEB-HEADER-*`, `COOKIE-*`, `REDIR-*`, `CORS-*`, `DOM-*`, `INFO-*`, `DNS-*`) + compliance registry | Redacts raw cookie values and leaked secret tokens in stored evidence; preserves raw tool evidence verbatim |
+| `sentinel/scanner/zap_baseline.py` | OWASP ZAP Baseline JSON normalizer and opt-in approved passive runner | Normalizes external ZAP alerts into the identical canonical `Finding` schema and ScopeGuard boundary |
+| `sentinel/triage/prompt_guard.py` | Scans untrusted headers, HTML comments, and bodies for indirect prompt injection; strips control tokens | Never sends raw HTML to LLMs; logs neutralized attempts as `AI-SEC-001` |
+| `sentinel/triage/validator.py` | Strict JSON schema validation, evidence citation verification, anti-severity-elevation guard | LLM cannot modify `finding.severity` or invent findings; ungrounded outputs are flagged `needs_review` |
+| `sentinel/storage/` | SQLAlchemy 2.0 ORM supporting local SQLite and remote PostgreSQL/MySQL (Altare.gg ready) | Strips HTML body excerpts before persistence (data minimization); logs every human review decision |
+| `sentinel/reporting/` | Exports JSON, interactive HTML, SARIF 2.1.0, Markdown, and deterministic fingerprint Retest Diffs | Preserves raw evidence alongside AI explanations and explicit scope disclaimers |
+| `sentinel/app/` | FastAPI REST + SSE live telemetry backend, React/TypeScript Command Center SPA, and companion Streamlit UI | Real-time pipeline telemetry, native `<dialog>` review workflow, interactive Prompt Shield & Evaluation labs |
+
+## 3. Canonical Finding Schema (Section 5)
+
+```json
+{
+  "finding_id": "F-0001",
+  "asset": "https://approved.example/",
+  "check_id": "WEB-HEADER-001",
+  "title": "Security header not observed: Content-Security-Policy",
+  "severity": "medium",
+  "confidence": 0.96,
+  "evidence": {
+    "response_status": 200,
+    "header": "Content-Security-Policy",
+    "observed": false
+  },
+  "impact": "Potentially reduced browser-side defense in depth...",
+  "recommendation": "Inventory required scripts/styles/frames and deploy a staged Content-Security-Policy...",
+  "status": "needs_review",
+  "source": "deterministic_check"
+}
+```

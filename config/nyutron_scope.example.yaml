@@ -1,0 +1,22 @@
+# Example Authorized Scope Configuration — Nyutron Labs (nyutron.com)
+# SAFETY BOUNDARY: Testing of nyutron.com must remain strictly within written authorization.
+# Until written approval is obtained, run passive observations only or test against Sentinel Dojo.
+
+engagement_id: "NYUTRON-2026-SENTINEL-POC"
+operator: "Subhadeep Chowdhury"
+approver: "Jeet B. Lahiri (External Guide, Nyutron Labs)"
+written_authorization_confirmed: false
+authorization_reference: "Pending signed RoE / internship authorization memo"
+target_url: "https://nyutron.com/"
+profile: "passive_standard"
+allowed_domains:
+  - "nyutron.com"
+  - "www.nyutron.com"
+excluded_paths:
+  - "/admin"
+  - "/wp-admin"
+  - "/logout"
+  - "/delete"
+  - "/api/internal"
+allow_subdomains: false
+allow_localhost: false

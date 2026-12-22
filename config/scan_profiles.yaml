@@ -1,0 +1,71 @@
+# Sentinel Safe Scan Profiles
+# Explicit policy controls what the agent is permitted to do.
+
+profiles:
+  passive_quick:
+    label: "Passive Quick Audit"
+    description: "Minimal-footprint non-destructive check of landing pages, TLS, headers, cookies, and redirects."
+    max_pages: 10
+    max_depth: 1
+    max_requests: 25
+    rate_limit_rps: 2.0
+    concurrency: 2
+    timeout_seconds: 8.0
+    max_response_bytes: 1572864
+    follow_redirects: true
+    max_redirects: 5
+    check_dns_posture: true
+    check_well_known: true
+    allow_localhost: false
+    active_mode: false
+
+  passive_standard:
+    label: "Passive Standard Assessment"
+    description: "Balanced non-destructive assessment covering sitemap discovery, headers, deep CSP, cookies, CORS, DOM/SRI, TLS, and DNS posture."
+    max_pages: 30
+    max_depth: 2
+    max_requests: 60
+    rate_limit_rps: 2.0
+    concurrency: 3
+    timeout_seconds: 10.0
+    max_response_bytes: 2097152
+    follow_redirects: true
+    max_redirects: 5
+    check_dns_posture: true
+    check_well_known: true
+    allow_localhost: false
+    active_mode: false
+
+  lab_controlled:
+    label: "Controlled Local Lab (Sentinel Dojo)"
+    description: "Designed exclusively for controlled local test targets (127.0.0.1 / localhost) including seeded vulnerability benchmarks and adversarial prompt-injection tests."
+    max_pages: 40
+    max_depth: 3
+    max_requests: 100
+    rate_limit_rps: 25.0
+    concurrency: 4
+    timeout_seconds: 5.0
+    max_response_bytes: 1048576
+    follow_redirects: true
+    max_redirects: 5
+    check_dns_posture: false
+    check_well_known: true
+    allow_localhost: true
+    active_mode: false
+
+  strict_compliance:
+    label: "ISO 27001 / NIST CSF Compliance Audit"
+    description: "Ultra-conservative request budget with full OWASP Top 10:2025, ISO/IEC 27001:2022, and NIST CSF 2.0 evidence mapping."
+    max_pages: 20
+    max_depth: 2
+    max_requests: 40
+    rate_limit_rps: 1.0
+    concurrency: 2
+    timeout_seconds: 10.0
+    max_response_bytes: 2097152
+    follow_redirects: true
+    max_redirects: 5
+    check_dns_posture: true
+    check_well_known: true
+    allow_localhost: false
+    active_mode: false
