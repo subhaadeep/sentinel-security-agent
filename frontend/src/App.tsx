@@ -132,6 +132,29 @@ export function App() {
     }
   }
 
+  const registerCompletedScan = useCallback((full: ScanRun) => {
+    setSelectedScan(full)
+    setScans((prev) => {
+      const item: ScanListItem = {
+        scan_id: full.scan_id,
+        target_url: full.scope.target_url,
+        engagement_id: full.scope.engagement_id,
+        operator: full.scope.operator,
+        status: full.status,
+        security_score: full.summary.security_score,
+        grade: full.summary.grade,
+        total_findings: full.summary.total_findings,
+        assets_discovered: full.summary.assets_discovered,
+        prompt_injections_neutralized: full.summary.prompt_injections_neutralized,
+        ai_provider: full.ai_provider,
+        severity_counts: full.summary.severity_counts,
+        created_at: full.created_at,
+        completed_at: full.completed_at,
+      }
+      return [item, ...prev.filter((s) => s.scan_id !== full.scan_id)]
+    })
+  }, [])
+
   const handleLaunchCustomScan = async (scope: Partial<ScopeConfig>) => {
     setIsScanning(true)
     setActiveStage('discover')
@@ -140,10 +163,9 @@ export function App() {
       const res = await api.startScan(scope)
       if (res.status === 'completed' || !res.stream_url) {
         const full = res as ScanRun
-        setSelectedScan(full)
+        registerCompletedScan(full)
         setIsScanning(false)
         setActiveStage(null)
-        await refreshData(full.scan_id)
         showToast(
           `Assessment ${full.scan_id} complete — Grade ${full.summary.grade} (${full.summary.security_score}/100, ${full.summary.total_findings} findings)`,
         )
@@ -165,10 +187,9 @@ export function App() {
       const res = await api.startDojoScan(mode, true)
       if (res.status === 'completed' || !res.stream_url) {
         const full = res as ScanRun
-        setSelectedScan(full)
+        registerCompletedScan(full)
         setIsScanning(false)
         setActiveStage(null)
-        await refreshData(full.scan_id)
         showToast(
           `Demo Lab (${mode}) complete — Grade ${full.summary.grade} (${full.summary.security_score}/100, ${full.summary.total_findings} findings)`,
         )
