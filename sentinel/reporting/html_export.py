@@ -76,6 +76,84 @@ def export_html_report(scan: ScanRun) -> str:
         else ""
     )
 
+    di = scan.deep_intel
+    tls = scan.tls_info
+    has_deep_intel = bool(
+        di.modules_executed
+        or di.tech_stack
+        or di.waf_cdn
+        or di.js_endpoints
+        or di.source_maps_found
+        or di.api_docs_found
+        or di.allowed_methods
+        or di.graphql_endpoints
+        or di.ct_subdomains
+        or (tls and (tls.tls_grade or tls.key_algorithm or tls.alpn_protocol))
+    )
+    deep_intel_html = ""
+    if has_deep_intel:
+        tls_summary_bits = []
+        if tls:
+            if tls.tls_grade:
+                tls_summary_bits.append(f"Grade <strong>{_e(tls.tls_grade)}</strong>")
+            if tls.protocol_version:
+                tls_summary_bits.append(_e(tls.protocol_version))
+            if tls.key_algorithm:
+                bits_label = f"-{tls.key_bits}" if tls.key_bits else ""
+                tls_summary_bits.append(_e(f"{tls.key_algorithm}{bits_label}"))
+            if tls.signature_algorithm:
+                tls_summary_bits.append(_e(tls.signature_algorithm))
+            if tls.alpn_protocol:
+                tls_summary_bits.append(f"ALPN <code>{_e(tls.alpn_protocol)}</code>")
+        tls_line = " &bull; ".join(tls_summary_bits) if tls_summary_bits else "Not inspected"
+
+        mods_html = " ".join(f"<span class='chip chip-alt'>{_e(m)}</span>" for m in di.modules_executed) or "<span class='muted'>None</span>"
+        tech_html = " ".join(
+            f"<span class='chip'>{_e(t.name)}{_e(' ' + t.version if t.version else '')} <span class='muted'>({_e(t.category)})</span></span>"
+            for t in di.tech_stack
+        ) or "<span class='muted'>None fingerprinted</span>"
+        waf_html = " ".join(f"<span class='ground-ok'>{_e(w)}</span>" for w in di.waf_cdn) or "<span class='muted'>None detected</span>"
+        methods_html = " ".join(f"<code class='cid'>{_e(m)}</code>" for m in di.allowed_methods) or "<span class='muted'>Not probed</span>"
+        api_docs_html = "".join(f"<li><code>{_e(u)}</code></li>" for u in di.api_docs_found) or "<li class='muted'>None exposed</li>"
+        gql_html = "".join(f"<li><code>{_e(u)}</code></li>" for u in di.graphql_endpoints) or "<li class='muted'>None detected</li>"
+        maps_html = "".join(f"<li><code>{_e(u)}</code></li>" for u in di.source_maps_found) or "<li class='muted'>None exposed</li>"
+        js_ep_html = " ".join(f"<code class='cid'>{_e(ep)}</code>" for ep in di.js_endpoints[:20]) or "<span class='muted'>None extracted</span>"
+        ct_html = " ".join(f"<span class='chip'>{_e(sub)}</span>" for sub in di.ct_subdomains[:25]) or "<span class='muted'>Not queried / none observed</span>"
+
+        deep_intel_html = f"""
+        <section class="panel">
+          <h2>Deep Intelligence &amp; Attack Surface Profile</h2>
+          <p class="tiny" style="margin-bottom:10px"><strong>Modules Executed ({len(di.modules_executed)}):</strong> {mods_html}</p>
+          <p class="tiny" style="margin-bottom:14px"><strong>TLS Cryptography:</strong> {tls_line}</p>
+          <div class="grid-2" style="margin-bottom:12px">
+            <div>
+              <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Technology Stack</div>
+              <div>{tech_html}</div>
+              <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">WAF / CDN Edge</div>
+              <div>{waf_html}</div>
+              <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Allowed HTTP Methods</div>
+              <div>{methods_html}</div>
+            </div>
+            <div>
+              <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:4px">API Docs / OpenAPI</div>
+              <ul style="margin:0 0 10px 18px;padding:0;font-size:12px">{api_docs_html}</ul>
+              <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:4px">GraphQL Endpoints</div>
+              <ul style="margin:0 0 10px 18px;padding:0;font-size:12px">{gql_html}</ul>
+              <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:4px">Source Maps Found ({di.js_bundles_inspected} JS bundle(s) inspected)</div>
+              <ul style="margin:0 0 4px 18px;padding:0;font-size:12px">{maps_html}</ul>
+            </div>
+          </div>
+          <div style="margin-bottom:10px">
+            <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:6px">JS-Discovered Endpoints ({len(di.js_endpoints)})</div>
+            <div>{js_ep_html}</div>
+          </div>
+          <div>
+            <div class="label" style="font-size:11px;text-transform:uppercase;color:var(--muted);margin-bottom:6px">CT Subdomains ({len(di.ct_subdomains)})</div>
+            <div>{ct_html}</div>
+          </div>
+        </section>
+        """
+
     owasp_rows = ""
     for cat, count in sorted(
         scan.summary.compliance_frameworks.get("owasp_top10_2025", {}).items(),
@@ -302,6 +380,7 @@ def export_html_report(scan: ScanRun) -> str:
 
     {pillars_html}
     {passed_html}
+    {deep_intel_html}
 
     <section class="grid-2">
       <div class="panel">
@@ -320,6 +399,7 @@ def export_html_report(scan: ScanRun) -> str:
       <h2>Normalized Findings &amp; Grounded Triage</h2>
       <div class="filter-bar">
         <button class="filter-btn active" onclick="filterSev('all', this)">All ({scan.summary.total_findings})</button>
+        <button class="filter-btn" onclick="filterSev('critical', this)">Critical ({sev.get('critical', 0)})</button>
         <button class="filter-btn" onclick="filterSev('high', this)">High ({sev.get('high', 0)})</button>
         <button class="filter-btn" onclick="filterSev('medium', this)">Medium ({sev.get('medium', 0)})</button>
         <button class="filter-btn" onclick="filterSev('low', this)">Low ({sev.get('low', 0)})</button>

@@ -201,6 +201,32 @@ code, pre, .font-mono {
   cursor: not-allowed;
 }
 
+/* Deep Scan executive cyan/indigo gradient accent (WCAG AA in light & dark modes) */
+.pill-deep-active {
+  background: linear-gradient(135deg, #0891b2 0%, #4f46e5 100%);
+  color: #ffffff;
+  border: 1px solid light-dark(rgba(67, 56, 202, 0.35), rgba(129, 140, 248, 0.55));
+  box-shadow: 0 3px 12px light-dark(rgba(79, 70, 229, 0.28), rgba(56, 189, 248, 0.26));
+}
+
+.pill-deep-idle {
+  color: var(--tone-indigo-text);
+  background: linear-gradient(
+    135deg,
+    light-dark(rgba(2, 132, 199, 0.1), rgba(34, 211, 238, 0.14)) 0%,
+    light-dark(rgba(79, 70, 229, 0.1), rgba(129, 140, 248, 0.16)) 100%
+  );
+  border: 1px solid light-dark(rgba(67, 56, 202, 0.32), rgba(129, 140, 248, 0.4));
+}
+
+.pill-deep-idle:hover:not(:disabled) {
+  background: linear-gradient(
+    135deg,
+    light-dark(rgba(2, 132, 199, 0.16), rgba(34, 211, 238, 0.22)) 0%,
+    light-dark(rgba(79, 70, 229, 0.16), rgba(129, 140, 248, 0.24)) 100%
+  );
+}
+
 /* Native <dialog> modern best practices */
 dialog.sentinel-dialog {
   padding: 0;

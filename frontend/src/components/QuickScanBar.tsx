@@ -1,9 +1,12 @@
 import {
+  Check,
   ChevronDown,
+  Cpu,
   FlaskConical,
   Globe,
   Loader2,
   Lock,
+  Radar,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -12,10 +15,17 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ScopeConfig } from '../types'
+import {
+  ALL_SCAN_MODULE_IDS,
+  SCAN_MODULES,
+  getPresetModules,
+  sameModuleSet,
+  type ScanModuleId,
+} from '../utils/scanModules'
 
 interface QuickScanBarProps {
   onLaunch: (scope: Partial<ScopeConfig>) => Promise<void>
-  onLaunchDojo: (mode: 'vulnerable' | 'remediated') => void
+  onLaunchDojo: (mode: 'vulnerable' | 'remediated', deepScan?: boolean) => void
   isScanning: boolean
   currentTargetUrl?: string
   compact?: boolean
@@ -30,6 +40,7 @@ const SCAN_MODES = [
     max_depth: 1,
     max_requests: 25,
     icon: Zap,
+    isDeep: false,
   },
   {
     id: 'passive_standard',
@@ -39,6 +50,27 @@ const SCAN_MODES = [
     max_depth: 2,
     max_requests: 60,
     icon: ShieldCheck,
+    isDeep: false,
+  },
+  {
+    id: 'deep_scan',
+    label: 'Deep Scan',
+    hint: 'All 8 engines · 35 pages · depth 3 · 100 req',
+    max_pages: 35,
+    max_depth: 3,
+    max_requests: 100,
+    icon: Radar,
+    isDeep: true,
+  },
+  {
+    id: 'api_surface',
+    label: 'API & Surface',
+    hint: 'API, OpenAPI, GraphQL, exposed files · 60 req',
+    max_pages: 20,
+    max_depth: 2,
+    max_requests: 60,
+    icon: Cpu,
+    isDeep: false,
   },
   {
     id: 'strict_compliance',
@@ -48,6 +80,7 @@ const SCAN_MODES = [
     max_depth: 2,
     max_requests: 40,
     icon: Lock,
+    isDeep: false,
   },
 ] as const
 
@@ -63,7 +96,12 @@ function normalizeTargetUrl(raw: string): string {
 function isValidTargetInput(raw: string): { ok: boolean; normalized: string; host: string; reason?: string } {
   const normalized = normalizeTargetUrl(raw)
   if (!normalized) {
-    return { ok: false, normalized: '', host: '', reason: 'Enter a website domain or URL (e.g. example.com or https://nyutron.com).' }
+    return {
+      ok: false,
+      normalized: '',
+      host: '',
+      reason: 'Enter a website domain or URL (e.g. example.com or https://nyutron.com).',
+    }
   }
   try {
     const u = new URL(normalized)
@@ -93,6 +131,10 @@ export function QuickScanBar({
 
   const [urlInput, setUrlInput] = useState('')
   const [profile, setProfile] = useState<ScanModeId>('passive_standard')
+  const [selectedModules, setSelectedModules] = useState<ScanModuleId[]>(() =>
+    getPresetModules('passive_standard'),
+  )
+  const [isCustomModules, setIsCustomModules] = useState(false)
   const [authorized, setAuthorized] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -105,7 +147,6 @@ export function QuickScanBar({
   const [enableAi, setEnableAi] = useState(true)
   const [allowLocalhost, setAllowLocalhost] = useState(false)
 
-  // Clear custom validity whenever user edits input
   useEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -119,6 +160,41 @@ export function QuickScanBar({
 
   const busy = isScanning || submitting
   const activeMode = SCAN_MODES.find((m) => m.id === profile) || SCAN_MODES[1]
+  const allEightSelected = selectedModules.length === ALL_SCAN_MODULE_IDS.length
+  const effectiveDeepScan = profile === 'deep_scan' || allEightSelected
+
+  const handleSelectMode = (modeId: ScanModeId) => {
+    setProfile(modeId)
+    setSelectedModules(getPresetModules(modeId))
+    setIsCustomModules(false)
+    setError('')
+  }
+
+  const handleToggleModule = (modId: ScanModuleId) => {
+    setSelectedModules((prev) => {
+      const exists = prev.includes(modId)
+      const next = exists ? prev.filter((id) => id !== modId) : [...prev, modId]
+      const ordered = ALL_SCAN_MODULE_IDS.filter((id) => next.includes(id))
+
+      if (ordered.length === ALL_SCAN_MODULE_IDS.length) {
+        setProfile('deep_scan')
+        setIsCustomModules(false)
+      } else {
+        const matched = SCAN_MODES.find((m) => sameModuleSet(ordered, getPresetModules(m.id)))
+        if (matched && !exists) {
+          setProfile(matched.id)
+          setIsCustomModules(false)
+        } else {
+          setIsCustomModules(true)
+          if (profile === 'deep_scan') {
+            setProfile('passive_standard')
+          }
+        }
+      }
+      return ordered
+    })
+    if (error) setError('')
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -130,6 +206,11 @@ export function QuickScanBar({
       inputRef.current?.reportValidity()
       setError(check.reason || 'Enter a valid website URL.')
       inputRef.current?.focus()
+      return
+    }
+
+    if (selectedModules.length === 0) {
+      setError('Select at least one scan module before launching an assessment.')
       return
     }
 
@@ -154,10 +235,14 @@ export function QuickScanBar({
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-        profile,
-        max_pages: activeMode.max_pages,
-        max_depth: activeMode.max_depth,
-        max_requests: activeMode.max_requests,
+        profile: effectiveDeepScan ? 'deep_scan' : profile,
+        deep_scan: effectiveDeepScan,
+        scan_modules: selectedModules,
+        max_pages: effectiveDeepScan ? Math.max(activeMode.max_pages, 35) : activeMode.max_pages,
+        max_depth: effectiveDeepScan ? Math.max(activeMode.max_depth, 3) : activeMode.max_depth,
+        max_requests: effectiveDeepScan
+          ? Math.max(activeMode.max_requests, 100)
+          : activeMode.max_requests,
         allow_localhost: allowLocalhost,
         written_authorization_confirmed: true,
         engagement_id: engagementId.trim() || 'LOCAL-ASSESSMENT',
@@ -177,17 +262,21 @@ export function QuickScanBar({
   return (
     <section
       aria-label="Quick Website Security Assessment"
-      className={`quick-scan-surface cyber-grid-bg ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-7'} animate-panel-in`}
+      className={`quick-scan-surface cyber-grid-bg ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'} animate-panel-in`}
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-3">
         {/* Top Row: Heading hint + 1-click Mode Pills */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center justify-between gap-2.5 flex-wrap">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider tone-cyan">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                effectiveDeepScan ? 'pill-deep-active' : 'tone-cyan'
+              }`}
+            >
               <Sparkles className="w-3 h-3" aria-hidden="true" />
-              Passive Assessment
+              {effectiveDeepScan ? 'Deep Scan · 8 Engines' : 'Passive Assessment'}
             </span>
-            <span className="text-xs text-[var(--text-secondary)] truncate">
+            <span className="text-xs text-[var(--text-secondary)] truncate hidden md:inline">
               {currentTargetUrl && compact
                 ? 'Run a new assessment on any authorized domain'
                 : 'Enter a domain — https:// is added automatically'}
@@ -201,20 +290,23 @@ export function QuickScanBar({
           >
             {SCAN_MODES.map((m) => {
               const Icon = m.icon
-              const selected = profile === m.id
+              const selected = !isCustomModules && profile === m.id
+              const cls = m.isDeep
+                ? selected
+                  ? 'pill-deep-active'
+                  : 'pill-deep-idle'
+                : selected
+                  ? 'tone-cyan shadow-xs'
+                  : 'text-[var(--text-secondary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
               return (
                 <button
                   key={m.id}
                   type="button"
                   aria-pressed={selected}
                   disabled={busy}
-                  onClick={() => setProfile(m.id)}
+                  onClick={() => handleSelectMode(m.id)}
                   title={m.hint}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50 ${
-                    selected
-                      ? 'tone-cyan shadow-sm'
-                      : 'text-[var(--text-secondary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${cls}`}
                 >
                   <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
                   {m.label}
@@ -225,12 +317,23 @@ export function QuickScanBar({
             <button
               type="button"
               disabled={busy}
-              onClick={() => onLaunchDojo('vulnerable')}
+              onClick={() => onLaunchDojo('vulnerable', false)}
               title="Run an instant 1-click scan against the built-in vulnerable Sentinel Dojo lab"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold tone-amber hover:brightness-105 transition-all cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold tone-amber hover:brightness-105 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               <FlaskConical className="w-3 h-3 shrink-0" aria-hidden="true" />
               Demo Lab
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onLaunchDojo('vulnerable', true)}
+              title="Run an instant 8-engine Deep Scan against the built-in vulnerable Sentinel Dojo lab"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold pill-deep-idle transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <Radar className="w-3 h-3 shrink-0" aria-hidden="true" />
+              Deep Demo
             </button>
           </div>
         </div>
@@ -275,14 +378,19 @@ export function QuickScanBar({
           <button
             type="submit"
             disabled={busy}
-            className={`btn-primary-sentinel rounded-xl font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer ${
-              compact ? 'px-5 py-2.5 text-sm' : 'px-6 py-3 text-sm'
-            }`}
+            className={`rounded-xl font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all ${
+              effectiveDeepScan ? 'pill-deep-active hover:brightness-110' : 'btn-primary-sentinel'
+            } ${compact ? 'px-5 py-2.5 text-sm' : 'px-6 py-3 text-sm'}`}
           >
             {busy ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 {isScanning ? 'Scanning…' : 'Starting…'}
+              </>
+            ) : effectiveDeepScan ? (
+              <>
+                <Radar className="w-4 h-4" aria-hidden="true" />
+                Run Deep Scan
               </>
             ) : (
               <>
@@ -293,7 +401,91 @@ export function QuickScanBar({
           </button>
         </div>
 
-        {/* Inline Authorization Checkbox + Expandable Advanced Options Trigger */}
+        {/* Interactive Scan Modules Toggle Strip (8 Engines) */}
+        <div
+          className="rounded-xl p-2.5 border"
+          style={{
+            background: 'color-mix(in srgb, var(--bg-surface-elevated) 85%, transparent)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                Scan Modules
+              </span>
+              <span
+                className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full ${
+                  allEightSelected ? 'tone-indigo' : isCustomModules ? 'tone-amber' : 'tone-cyan'
+                }`}
+              >
+                {selectedModules.length}/{SCAN_MODULES.length} active
+                {isCustomModules ? ' · custom' : ''}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px]">
+              <button
+                type="button"
+                disabled={busy || allEightSelected}
+                onClick={() => handleSelectMode('deep_scan')}
+                className="font-semibold hover:underline cursor-pointer disabled:opacity-45 disabled:no-underline"
+                style={{ color: 'var(--tone-indigo-text)' }}
+              >
+                Select All 8
+              </button>
+              <span className="text-[var(--text-muted)]" aria-hidden="true">
+                ·
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleSelectMode('passive_standard')}
+                className="font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline cursor-pointer disabled:opacity-45"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Scan Engine Modules"
+            className="flex flex-wrap gap-1.5"
+          >
+            {SCAN_MODULES.map((mod) => {
+              const active = selectedModules.includes(mod.id)
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={busy}
+                  title={mod.description}
+                  onClick={() => handleToggleModule(mod.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap border ${
+                    active
+                      ? effectiveDeepScan
+                        ? 'tone-indigo'
+                        : 'tone-cyan'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  {active ? (
+                    <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="w-2 h-2 rounded-full border border-current opacity-50 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {mod.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Inline Authorization Checkbox + Hint */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
           <label
             id="quick-scan-auth-help"
@@ -316,7 +508,7 @@ export function QuickScanBar({
           </label>
 
           <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-            {activeMode.hint}
+            {isCustomModules ? `Custom (${selectedModules.length} engines)` : activeMode.hint}
           </span>
         </div>
 
@@ -331,16 +523,25 @@ export function QuickScanBar({
         )}
 
         {/* Expandable Advanced Scope Options Drawer */}
-        <details className="sentinel-details group border-t pt-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+        <details
+          className="sentinel-details group border-t pt-2.5"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <summary className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer select-none rounded-md py-0.5 px-1 -ml-1">
             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
             Advanced Scope Options
             <ChevronDown className="w-3.5 h-3.5 details-chevron" aria-hidden="true" />
           </summary>
 
-          <div className="mt-3 pt-3 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div
+            className="mt-3 pt-3 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <div>
-              <label htmlFor="qs-engagement" className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+              <label
+                htmlFor="qs-engagement"
+                className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1"
+              >
                 Engagement ID
               </label>
               <input
@@ -353,7 +554,10 @@ export function QuickScanBar({
             </div>
 
             <div>
-              <label htmlFor="qs-operator" className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+              <label
+                htmlFor="qs-operator"
+                className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1"
+              >
                 Operator
               </label>
               <input
@@ -366,7 +570,10 @@ export function QuickScanBar({
             </div>
 
             <div>
-              <label htmlFor="qs-approver" className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+              <label
+                htmlFor="qs-approver"
+                className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1"
+              >
                 Approver
               </label>
               <input
@@ -379,7 +586,10 @@ export function QuickScanBar({
             </div>
 
             <div>
-              <label htmlFor="qs-excluded" className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+              <label
+                htmlFor="qs-excluded"
+                className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1"
+              >
                 Excluded Paths
               </label>
               <input

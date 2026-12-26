@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from sentinel.models import (
     SEVERITY_ORDER,
     AssetRecord,
+    DeepIntel,
     Finding,
     PassedControl,
     PillarScore,
@@ -44,6 +45,7 @@ CHECK_TO_PILLAR: dict[str, str] = {
     "TLS-003": "transport_tls",
     "TLS-004": "transport_tls",
     "TLS-005": "transport_tls",
+    "TLS-006": "transport_tls",
     "REDIR-002": "transport_tls",
     # Defense Headers (25)
     "WEB-HEADER-001": "defense_headers",
@@ -71,10 +73,29 @@ CHECK_TO_PILLAR: dict[str, str] = {
     "DOM-005": "app_cors_content",
     "INFO-002": "app_cors_content",
     "INFO-003": "app_cors_content",
+    "EXPOSURE-001": "app_cors_content",
+    "EXPOSURE-002": "app_cors_content",
+    "EXPOSURE-003": "app_cors_content",
+    "EXPOSURE-004": "app_cors_content",
+    "EXPOSURE-005": "app_cors_content",
+    "API-001": "app_cors_content",
+    "API-002": "app_cors_content",
+    "API-003": "app_cors_content",
+    "API-004": "app_cors_content",
+    "API-005": "app_cors_content",
+    "API-006": "app_cors_content",
+    "TECH-002": "app_cors_content",
+    "TECH-004": "app_cors_content",
     # Trust & DNS (10)
     "DNS-001": "trust_dns",
     "DNS-002": "trust_dns",
     "DNS-003": "trust_dns",
+    "DNS-004": "trust_dns",
+    "DNS-005": "trust_dns",
+    "DNS-006": "trust_dns",
+    "EXPOSURE-006": "trust_dns",
+    "TECH-001": "trust_dns",
+    "TECH-003": "trust_dns",
     "INFO-001": "trust_dns",
     "INFO-004": "trust_dns",
     "INFO-005": "trust_dns",
@@ -89,6 +110,7 @@ UNIQUE_CHECK_PENALTY: dict[str, dict[Severity, float]] = {
     "TLS-003": {Severity.HIGH: 12.0, Severity.MEDIUM: 6.0},
     "TLS-004": {Severity.HIGH: 12.0, Severity.MEDIUM: 6.0},
     "TLS-005": {Severity.HIGH: 12.0, Severity.LOW: 2.0},
+    "TLS-006": {Severity.HIGH: 12.0, Severity.MEDIUM: 6.0},
     "REDIR-002": {Severity.HIGH: 10.0, Severity.MEDIUM: 5.0},
     # Defense Headers
     "WEB-HEADER-001": {Severity.MEDIUM: 7.0, Severity.LOW: 3.0},
@@ -116,10 +138,29 @@ UNIQUE_CHECK_PENALTY: dict[str, dict[Severity, float]] = {
     "DOM-005": {Severity.INFO: 0.5, Severity.LOW: 1.0},
     "INFO-002": {Severity.LOW: 1.5, Severity.MEDIUM: 3.0},
     "INFO-003": {Severity.HIGH: 10.0, Severity.CRITICAL: 14.0},
+    "EXPOSURE-001": {Severity.CRITICAL: 16.0, Severity.HIGH: 12.0},
+    "EXPOSURE-002": {Severity.CRITICAL: 16.0, Severity.HIGH: 12.0},
+    "EXPOSURE-003": {Severity.HIGH: 9.0, Severity.MEDIUM: 5.0},
+    "EXPOSURE-004": {Severity.MEDIUM: 3.5, Severity.LOW: 1.5},
+    "EXPOSURE-005": {Severity.LOW: 2.0, Severity.INFO: 0.5},
+    "EXPOSURE-006": {Severity.INFO: 0.0, Severity.LOW: 0.5},
+    "API-001": {Severity.MEDIUM: 4.0, Severity.LOW: 2.0},
+    "API-002": {Severity.HIGH: 10.0, Severity.MEDIUM: 5.0},
+    "API-003": {Severity.MEDIUM: 3.5, Severity.LOW: 1.5},
+    "API-004": {Severity.MEDIUM: 3.5, Severity.LOW: 1.5},
+    "API-005": {Severity.MEDIUM: 4.5, Severity.LOW: 2.0},
+    "API-006": {Severity.INFO: 0.5, Severity.LOW: 1.0},
+    "TECH-001": {Severity.MEDIUM: 3.5, Severity.LOW: 1.5},
+    "TECH-002": {Severity.CRITICAL: 14.0, Severity.HIGH: 9.0},
+    "TECH-003": {Severity.INFO: 0.0, Severity.LOW: 0.5},
+    "TECH-004": {Severity.LOW: 1.5, Severity.INFO: 0.5},
     # Trust & DNS
     "DNS-001": {Severity.LOW: 2.5, Severity.MEDIUM: 4.0},
     "DNS-002": {Severity.LOW: 2.5, Severity.MEDIUM: 4.0},
     "DNS-003": {Severity.INFO: 0.5, Severity.LOW: 1.0},
+    "DNS-004": {Severity.MEDIUM: 3.5, Severity.LOW: 1.5},
+    "DNS-005": {Severity.INFO: 0.5, Severity.LOW: 1.0},
+    "DNS-006": {Severity.INFO: 0.5, Severity.LOW: 1.0},
     "INFO-001": {Severity.LOW: 2.0, Severity.INFO: 0.5},
     "INFO-004": {Severity.INFO: 0.5, Severity.LOW: 1.0},
     "INFO-005": {Severity.INFO: 0.5, Severity.LOW: 1.0},
@@ -287,6 +328,7 @@ def _build_passed_controls(
     dns_posture: dict[str, Any] | None,
     redirect_graph: list[RedirectHop] | None,
     prompt_injections: list[PromptInjectionEvent],
+    deep_intel: DeepIntel | None = None,
 ) -> list[PassedControl]:
     """Deterministically enumerate security controls verified as passing."""
     active_ids = {f.check_id for f in active_findings}
@@ -448,7 +490,59 @@ def _build_passed_controls(
             )
         )
 
-    # 12. PromptGuard Clean
+    # 12. No Exposed .git/.env
+    if (
+        deep_intel is not None
+        and "sensitive_exposure" in deep_intel.modules_executed
+        and "EXPOSURE-001" not in active_ids
+        and "EXPOSURE-002" not in active_ids
+    ):
+        passed.append(
+            PassedControl(
+                control_id="EXP-NO-GIT-ENV",
+                title="No Exposed .git/.env",
+                pillar="app_cors_content",
+                detail="Verified /.git/HEAD and /.env are not publicly exposed with sensitive signatures.",
+            )
+        )
+
+    # 13. Strict DMARC Enforcement
+    if dns_posture and dns_posture.get("dmarc") and "DNS-002" not in active_ids and "DNS-005" not in active_ids:
+        dmarc_joined = " ".join(str(r).lower() for r in dns_posture["dmarc"])
+        if "p=reject" in dmarc_joined or "p=quarantine" in dmarc_joined:
+            policy = "p=reject" if "p=reject" in dmarc_joined else "p=quarantine"
+            passed.append(
+                PassedControl(
+                    control_id="DNS-DMARC-STRICT",
+                    title="Strict DMARC Enforcement",
+                    pillar="trust_dns",
+                    detail=f"DMARC enforces {policy} anti-spoofing policy for {dns_posture.get('domain', 'domain')}.",
+                )
+            )
+
+    # 14. WAF/CDN Edge Detected
+    if deep_intel is not None and deep_intel.waf_cdn:
+        passed.append(
+            PassedControl(
+                control_id="EDGE-WAF-CDN",
+                title="WAF/CDN Edge Detected",
+                pillar="trust_dns",
+                detail=f"Edge protection/CDN fingerprints observed: {', '.join(deep_intel.waf_cdn)}.",
+            )
+        )
+
+    # 15. No Hardcoded JS Secrets
+    if deep_intel is not None and deep_intel.js_bundles_inspected > 0 and "TECH-002" not in active_ids:
+        passed.append(
+            PassedControl(
+                control_id="TECH-NO-JS-SECRETS",
+                title="No Hardcoded JS Secrets",
+                pillar="app_cors_content",
+                detail=f"Scanned {deep_intel.js_bundles_inspected} first-party JS bundle(s) with no hardcoded secret patterns detected.",
+            )
+        )
+
+    # 16. PromptGuard Clean
     if not prompt_injections and "AI-SEC-001" not in active_ids:
         passed.append(
             PassedControl(
@@ -482,6 +576,7 @@ def compute_scan_summary(
     tls_info: TLSInfo | None = None,
     dns_posture: dict[str, Any] | None = None,
     redirect_graph: list[RedirectHop] | None = None,
+    deep_intel: DeepIntel | None = None,
 ) -> ScanSummary:
     """Calculate deterministic 5-pillar posture score, passed controls, and compliance tally."""
     counts = {sev.value: 0 for sev in Severity}
@@ -554,6 +649,7 @@ def compute_scan_summary(
         dns_posture=dns_posture,
         redirect_graph=redirect_graph,
         prompt_injections=prompt_injections,
+        deep_intel=deep_intel,
     )
 
     return ScanSummary(

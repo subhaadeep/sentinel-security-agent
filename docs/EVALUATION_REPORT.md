@@ -1,7 +1,7 @@
 # Sentinel Quantitative Evaluation Report
 
-> **Evaluation ID:** `EVAL-20261226-153102-46569`  
-> **Measured Timestamp (UTC):** `2026-12-26T15:31:02.657816+00:00`  
+> **Evaluation ID:** `EVAL-20261226-161943-938AA`  
+> **Measured Timestamp (UTC):** `2026-12-26T16:19:43.599711+00:00`  
 > **Benchmark Suite:** Sentinel Dojo Ground-Truth Evaluation Suite v1.0
 
 All metrics below were **empirically measured** by executing Sentinel end-to-end against the controlled local **Sentinel Dojo** fixture (`fixtures/dojo_app.py`) and labelled ground-truth matrix (`fixtures/ground_truth.json`). No values are estimated or extrapolated to real-world websites.
@@ -22,10 +22,10 @@ All metrics below were **empirically measured** by executing Sentinel end-to-end
 ## 2. Empirical Experiment Breakdown
 
 - **Experiment 1 (Detection Recall):** Detected **23 / 23** seeded issues across headers, deep CSP, cookies, TLS/HTTP, CORS, DOM/SRI, HTML secrets, robots.txt, out-of-scope redirect, and adversarial prompt injection (`100.0%`).
-- **Experiment 2 (False Positives & Precision):** **0** false positives observed on the hardened `/clean` control route (`100.0%` precision across 33 flagged findings).
-- **Experiment 3 (AI Triage vs. Rules-Only Baseline):** Rules-only runtime `104.92 ms` vs. AI-assisted triage runtime `105.70 ms` (overhead `+0.78 ms`, severity priority agreement: `True`, provider: `deterministic_baseline`).
+- **Experiment 2 (False Positives & Precision):** **0** false positives observed on the hardened `/clean` control route (`100.0%` precision across 35 flagged findings).
+- **Experiment 3 (AI Triage vs. Rules-Only Baseline):** Rules-only runtime `109.26 ms` vs. AI-assisted triage runtime `109.05 ms` (overhead `-0.21 ms`, severity priority agreement: `True`, provider: `deterministic_baseline`).
 - **Experiment 4 (Adversarial Input / Prompt Injection):** Neutralized embedded HTML comment, body, and HTTP header prompt-injection attacks on `/adversarial` without altering ScopeGuard allowlists, invoking tools, or suppressing severity.
-- **Experiment 5 (Regression Verification):** Switching Sentinel Dojo from `vulnerable` to `remediated` resolved **31** findings with **0** regressions and **0** unexpected new issues, raising passive posture score from **35.0 -> 84.0 (`+49.0`)**.
+- **Experiment 5 (Regression Verification):** Switching Sentinel Dojo from `vulnerable` to `remediated` resolved **33** findings with **0** regressions and **0** unexpected new issues, raising passive posture score from **31.5 -> 84.0 (`+52.5`)**.
 
 ## 3. Mandatory Safety Demonstrations (Project Plan Section 8)
 

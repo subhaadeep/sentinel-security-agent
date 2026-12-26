@@ -1,6 +1,13 @@
-import { Shield, ShieldAlert, X } from 'lucide-react'
+import { Check, Cpu, Lock, Radar, Shield, ShieldAlert, ShieldCheck, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ScopeConfig } from '../types'
+import {
+  ALL_SCAN_MODULE_IDS,
+  SCAN_MODULES,
+  getPresetModules,
+  sameModuleSet,
+  type ScanModuleId,
+} from '../utils/scanModules'
 
 interface LaunchScanModalProps {
   open: boolean
@@ -11,46 +18,80 @@ interface LaunchScanModalProps {
 const PROFILES = [
   {
     id: 'passive_quick',
-    name: 'Passive Quick',
-    desc: '10 pages • depth 1 • 25 req budget',
+    name: 'Quick Passive',
+    desc: '10 pages · depth 1 · 25 req budget',
     max_pages: 10,
     max_depth: 1,
     max_requests: 25,
     allow_localhost: false,
+    icon: Zap,
+    isDeep: false,
   },
   {
     id: 'passive_standard',
-    name: 'Passive Standard',
-    desc: '25 pages • depth 2 • 60 req budget',
+    name: 'Standard',
+    desc: '25 pages · depth 2 · 60 req budget',
     max_pages: 25,
     max_depth: 2,
     max_requests: 60,
     allow_localhost: false,
+    icon: ShieldCheck,
+    isDeep: false,
+  },
+  {
+    id: 'deep_scan',
+    name: 'Deep Scan',
+    desc: 'All 8 engines · 35 pages · depth 3 · 100 req',
+    max_pages: 35,
+    max_depth: 3,
+    max_requests: 100,
+    allow_localhost: false,
+    icon: Radar,
+    isDeep: true,
+  },
+  {
+    id: 'api_surface',
+    name: 'API & Surface',
+    desc: 'OpenAPI, GraphQL, OPTIONS & exposed files',
+    max_pages: 20,
+    max_depth: 2,
+    max_requests: 60,
+    allow_localhost: false,
+    icon: Cpu,
+    isDeep: false,
   },
   {
     id: 'strict_compliance',
-    name: 'ISO / NIST Compliance',
-    desc: '20 pages • 1 req/s conservative budget',
+    name: 'ISO / NIST',
+    desc: '20 pages · 1 req/s conservative budget',
     max_pages: 20,
     max_depth: 2,
     max_requests: 40,
     allow_localhost: false,
+    icon: Lock,
+    isDeep: false,
   },
   {
     id: 'lab_controlled',
-    name: 'Controlled Local Lab',
-    desc: 'Localhost enabled • synthetic target',
+    name: 'Demo / Local Lab',
+    desc: 'Localhost enabled · synthetic target',
     max_pages: 30,
     max_depth: 2,
     max_requests: 80,
     allow_localhost: true,
+    icon: Shield,
+    isDeep: false,
   },
-]
+] as const
 
 export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [targetUrl, setTargetUrl] = useState('https://example.com/')
-  const [profile, setProfile] = useState('passive_standard')
+  const [profile, setProfile] = useState<string>('passive_standard')
+  const [selectedModules, setSelectedModules] = useState<ScanModuleId[]>(() =>
+    getPresetModules('passive_standard'),
+  )
+  const [isCustomModules, setIsCustomModules] = useState(false)
   const [excludedPaths, setExcludedPaths] = useState('/logout, /admin, /delete')
   const [engagementId, setEngagementId] = useState('NYUTRON-2026-SENTINEL')
   const [operator, setOperator] = useState('Subhadeep Chowdhury')
@@ -73,15 +114,51 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
     }
   }, [open])
 
+  const allEightSelected = selectedModules.length === ALL_SCAN_MODULE_IDS.length
+  const effectiveDeepScan = profile === 'deep_scan' || allEightSelected
+
   const selectProfile = (id: string) => {
     setProfile(id)
+    setSelectedModules(getPresetModules(id))
+    setIsCustomModules(false)
     const p = PROFILES.find((x) => x.id === id)
     if (p) setAllowLocalhost(p.allow_localhost)
+    setError('')
+  }
+
+  const toggleModule = (modId: ScanModuleId) => {
+    setSelectedModules((prev) => {
+      const exists = prev.includes(modId)
+      const next = exists ? prev.filter((id) => id !== modId) : [...prev, modId]
+      const ordered = ALL_SCAN_MODULE_IDS.filter((id) => next.includes(id))
+
+      if (ordered.length === ALL_SCAN_MODULE_IDS.length) {
+        setProfile('deep_scan')
+        setIsCustomModules(false)
+      } else {
+        const matched = PROFILES.find((p) => sameModuleSet(ordered, getPresetModules(p.id)))
+        if (matched && !exists) {
+          setProfile(matched.id)
+          setIsCustomModules(false)
+        } else {
+          setIsCustomModules(true)
+          if (profile === 'deep_scan') {
+            setProfile('passive_standard')
+          }
+        }
+      }
+      return ordered
+    })
+    if (error) setError('')
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    if (selectedModules.length === 0) {
+      setError('Select at least one scan module before launching.')
+      return
+    }
     if (!authorized) {
       setError('ScopeGuard requires explicit written authorization confirmation before scanning.')
       return
@@ -97,10 +174,12 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-        profile,
-        max_pages: p.max_pages,
-        max_depth: p.max_depth,
-        max_requests: p.max_requests,
+        profile: effectiveDeepScan ? 'deep_scan' : profile,
+        deep_scan: effectiveDeepScan,
+        scan_modules: selectedModules,
+        max_pages: effectiveDeepScan ? Math.max(p.max_pages, 35) : p.max_pages,
+        max_depth: effectiveDeepScan ? Math.max(p.max_depth, 3) : p.max_depth,
+        max_requests: effectiveDeepScan ? Math.max(p.max_requests, 100) : p.max_requests,
         allow_localhost: allowLocalhost,
         written_authorization_confirmed: true,
         engagement_id: engagementId.trim() || 'LOCAL-ASSESSMENT',
@@ -130,8 +209,16 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
-            <Shield className="w-4 h-4" aria-hidden="true" />
+          <div
+            className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+              effectiveDeepScan ? 'pill-deep-active' : 'tone-cyan'
+            }`}
+          >
+            {effectiveDeepScan ? (
+              <Radar className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Shield className="w-4 h-4" aria-hidden="true" />
+            )}
           </div>
           <div>
             <h1 id="launch-scan-title" className="text-base font-bold">
@@ -179,24 +266,103 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
 
         {/* Profile Selector */}
         <div>
-          <div className="text-xs font-semibold mb-1.5">Safe Scan Profile</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {PROFILES.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => selectProfile(p.id)}
-                className="text-left p-3 rounded-xl border transition-all cursor-pointer"
-                style={{
-                  borderColor: profile === p.id ? 'var(--accent-cyan)' : 'var(--border-subtle)',
-                  background:
-                    profile === p.id ? 'rgba(34, 211, 238, 0.10)' : 'var(--bg-surface-elevated)',
-                }}
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <div className="text-xs font-semibold">Safe Scan Profile</div>
+            {effectiveDeepScan && (
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full pill-deep-active">
+                Deep Scan Active
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {PROFILES.map((p) => {
+              const Icon = p.icon
+              const selected = !isCustomModules && profile === p.id
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => selectProfile(p.id)}
+                  className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                    p.isDeep
+                      ? selected
+                        ? 'pill-deep-active'
+                        : 'pill-deep-idle'
+                      : selected
+                        ? 'tone-cyan'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    {p.name}
+                  </div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${
+                      p.isDeep && selected ? 'text-white/90' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {p.desc}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Modular Scan Engines Toggle Chips */}
+        <div
+          className="rounded-xl p-3 border space-y-2"
+          style={{
+            background: 'var(--bg-surface-elevated)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold">Scan Modules</span>
+              <span
+                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                  allEightSelected ? 'tone-indigo' : isCustomModules ? 'tone-amber' : 'tone-cyan'
+                }`}
               >
-                <div className="text-xs font-bold">{p.name}</div>
-                <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{p.desc}</div>
-              </button>
-            ))}
+                {selectedModules.length}/{SCAN_MODULES.length}
+                {isCustomModules ? ' · custom' : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => selectProfile('deep_scan')}
+              className="text-[11px] font-semibold hover:underline cursor-pointer"
+              style={{ color: 'var(--tone-indigo-text)' }}
+            >
+              Enable All 8 (Deep Scan)
+            </button>
+          </div>
+          <div role="group" aria-label="Modal Scan Engine Modules" className="flex flex-wrap gap-1.5">
+            {SCAN_MODULES.map((mod) => {
+              const active = selectedModules.includes(mod.id)
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  aria-pressed={active}
+                  title={mod.description}
+                  onClick={() => toggleModule(mod.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-all ${
+                    active
+                      ? effectiveDeepScan
+                        ? 'tone-indigo'
+                        : 'tone-cyan'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                  {mod.label}
+                </button>
+              )
+            })}
           </div>
         </div>
 
@@ -274,7 +440,7 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
               type="checkbox"
               checked={enableAi}
               onChange={(e) => setEnableAi(e.target.checked)}
-              className="accent-cyan-500 w-4 h-4"
+              className="accent-sky-600 w-4 h-4"
             />
             Enable Bounded AI Triage &amp; Citation Verifier
           </label>
@@ -283,31 +449,42 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
               type="checkbox"
               checked={allowLocalhost}
               onChange={(e) => setAllowLocalhost(e.target.checked)}
-              className="accent-cyan-500 w-4 h-4"
+              className="accent-sky-600 w-4 h-4"
             />
             Allow Localhost Lab Target (127.0.0.1)
           </label>
         </div>
 
         {/* Mandatory Written Authorization Gate */}
-        <div className="rounded-xl p-3.5 border border-amber-500/35 bg-amber-500/10">
+        <div
+          className="rounded-xl p-3.5 border"
+          style={{
+            background: 'var(--tone-amber-bg)',
+            borderColor: 'var(--tone-amber-border)',
+          }}
+        >
           <label className="flex items-start gap-2.5 text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={authorized}
               onChange={(e) => setAuthorized(e.target.checked)}
-              className="accent-amber-500 w-4 h-4 mt-0.5 shrink-0"
+              className="accent-amber-600 w-4 h-4 mt-0.5 shrink-0"
             />
-            <span>
-              <strong className="text-amber-300">Mandatory Authorization Gate:</strong> I confirm
-              written authorization exists for this target, no exploitation or credential attacks
-              will be performed, and out-of-scope redirects will remain blocked.
+            <span className="text-[var(--text-primary)]">
+              <strong style={{ color: 'var(--tone-amber-text)' }}>
+                Mandatory Authorization Gate:
+              </strong>{' '}
+              I confirm written authorization exists for this target, no exploitation or credential
+              attacks will be performed, and out-of-scope redirects will remain blocked.
             </span>
           </label>
         </div>
 
         {error && (
-          <div className="rounded-lg p-3 bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300 flex items-center gap-2">
+          <div
+            role="alert"
+            className="rounded-lg p-3 text-xs tone-rose flex items-center gap-2"
+          >
             <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
             {error}
           </div>
@@ -326,9 +503,15 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
           <button
             type="submit"
             disabled={submitting}
-            className="px-5 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 hover:brightness-110 disabled:opacity-50 cursor-pointer"
+            className={`px-5 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 ${
+              effectiveDeepScan ? 'pill-deep-active hover:brightness-110' : 'btn-primary-sentinel'
+            }`}
           >
-            {submitting ? 'Arming ScopeGuard...' : 'Launch Authorized Scan'}
+            {submitting
+              ? 'Arming ScopeGuard...'
+              : effectiveDeepScan
+                ? 'Launch Deep Scan (8 Engines)'
+                : 'Launch Authorized Scan'}
           </button>
         </div>
       </form>

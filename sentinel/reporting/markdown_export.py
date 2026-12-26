@@ -63,6 +63,53 @@ def export_markdown_report(scan: ScanRun) -> str:
             lines.append(f"| {c.title} | {c.pillar.replace('_', ' ')} | {c.detail} |")
         lines.append("")
 
+    di = scan.deep_intel
+    tls = scan.tls_info
+    if (
+        di.modules_executed
+        or di.tech_stack
+        or di.waf_cdn
+        or di.js_endpoints
+        or di.source_maps_found
+        or di.api_docs_found
+        or di.allowed_methods
+        or di.graphql_endpoints
+        or di.ct_subdomains
+        or (tls and (tls.tls_grade or tls.key_algorithm or tls.alpn_protocol))
+    ):
+        lines.extend(["## Deep Intelligence", ""])
+        if di.modules_executed:
+            lines.append(f"- **Modules Executed ({len(di.modules_executed)}):** {', '.join(f'`{m}`' for m in di.modules_executed)}")
+        if tls and (tls.tls_grade or tls.key_algorithm or tls.alpn_protocol):
+            key_str = f"{tls.key_algorithm}-{tls.key_bits}" if tls.key_algorithm and tls.key_bits else (tls.key_algorithm or "N/A")
+            lines.append(
+                f"- **TLS Crypto Profile:** Grade `{tls.tls_grade or 'N/A'}` | Protocol: `{tls.protocol_version or 'N/A'}` | "
+                f"Key: `{key_str}` | Sig: `{tls.signature_algorithm or 'N/A'}` | ALPN: `{tls.alpn_protocol or 'N/A'}`"
+            )
+        if di.waf_cdn:
+            lines.append(f"- **WAF / CDN Edge:** {', '.join(di.waf_cdn)}")
+        if di.tech_stack:
+            stack_str = ", ".join(
+                f"{t.name} {t.version}" if t.version else t.name for t in di.tech_stack
+            )
+            lines.append(f"- **Technology Stack:** {stack_str}")
+        if di.allowed_methods:
+            lines.append(f"- **Allowed HTTP Methods:** {', '.join(f'`{m}`' for m in di.allowed_methods)}")
+        if di.api_docs_found:
+            lines.append(f"- **API Docs / OpenAPI:** {', '.join(f'`{u}`' for u in di.api_docs_found)}")
+        if di.graphql_endpoints:
+            lines.append(f"- **GraphQL Endpoints:** {', '.join(f'`{u}`' for u in di.graphql_endpoints)}")
+        if di.js_bundles_inspected or di.source_maps_found:
+            lines.append(
+                f"- **JS Bundles Inspected:** {di.js_bundles_inspected} | "
+                f"**Source Maps Found:** {', '.join(f'`{u}`' for u in di.source_maps_found) if di.source_maps_found else 'None'}"
+            )
+        if di.js_endpoints:
+            lines.append(f"- **JS-Discovered Endpoints ({len(di.js_endpoints)}):** {', '.join(f'`{e}`' for e in di.js_endpoints[:20])}")
+        if di.ct_subdomains:
+            lines.append(f"- **CT Subdomains ({len(di.ct_subdomains)}):** {', '.join(f'`{s}`' for s in di.ct_subdomains[:25])}")
+        lines.append("")
+
     lines.extend(
         [
             "## Findings Inventory",

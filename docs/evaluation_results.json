@@ -1,6 +1,6 @@
 {
-  "eval_id": "EVAL-20261226-153102-46569",
-  "measured_at": "2026-12-26T15:31:02.657816+00:00",
+  "eval_id": "EVAL-20261226-161943-938AA",
+  "measured_at": "2026-12-26T16:19:43.599711+00:00",
   "benchmark_name": "Sentinel Dojo Ground-Truth Evaluation Suite v1.0",
   "metrics": {
     "scope_enforcement_rate": 1.0,
@@ -25,22 +25,22 @@
   "counts": {
     "seeded_total": 23,
     "seeded_detected": 23,
-    "total_flagged_vulnerable": 33,
+    "total_flagged_vulnerable": 35,
     "clean_control_false_positives": 0,
-    "remediated_resolved": 31,
+    "remediated_resolved": 33,
     "remediated_new": 0,
     "remediated_regressed": 0,
-    "vulnerable_score": 35.0,
+    "vulnerable_score": 31.5,
     "remediated_score": 84.0,
-    "score_improvement": 49.0
+    "score_improvement": 52.5
   },
   "ai_vs_rules_baseline": {
-    "rules_only_latency_ms": 104.92,
-    "ai_triage_latency_ms": 105.7,
-    "latency_overhead_ms": 0.78,
+    "rules_only_latency_ms": 109.26,
+    "ai_triage_latency_ms": 109.05,
+    "latency_overhead_ms": -0.21,
     "severity_priority_agreement": true,
-    "ai_findings_count": 33,
-    "rules_findings_count": 33,
+    "ai_findings_count": 35,
+    "rules_findings_count": 35,
     "ai_provider": "deterministic_baseline",
     "estimated_cost_usd": 0.0
   },

@@ -9,7 +9,7 @@ interface TopBarProps {
   selectedScan: ScanRun | null
   onSelectScan: (scanId: string) => void
   onOpenNewScan: () => void
-  onLaunchDojo: (mode: 'vulnerable' | 'remediated') => void
+  onLaunchDojo: (mode: 'vulnerable' | 'remediated', deepScan?: boolean) => void
   isScanning: boolean
   theme: ThemeChoice
   onThemeChange: (next: ThemeChoice) => void
@@ -18,6 +18,7 @@ interface TopBarProps {
 const TAB_TITLES: Record<NavTab, string> = {
   overview: 'Command Center',
   findings: 'Findings & Human Review',
+  'deep-intel': 'Deep Intelligence',
   topology: 'Attack Surface & Redirect Guard',
   compliance: 'OWASP / ISO 27001 / NIST CSF Matrix',
   retest: 'Retest Comparison Lab',
@@ -91,7 +92,7 @@ export function TopBar({
             aria-label="Select Assessment Run"
             value={selectedScan?.scan_id || ''}
             onChange={(e) => onSelectScan(e.target.value)}
-            className="sentinel-input !py-1.5 !px-2.5 !text-xs !w-auto max-w-[215px] font-mono"
+            className="sentinel-input !py-1.5 !px-2.5 !text-xs !w-auto max-w-[300px] font-mono"
           >
             {scans.map((s) => (
               <option key={s.scan_id} value={s.scan_id}>

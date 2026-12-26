@@ -13,10 +13,17 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa
 
 from sentinel.config import get_settings
 from sentinel.discovery.scope_guard import ScopeGuard, normalize_url
 from sentinel.models import AssetRecord, AuditEvent, RedirectHop, TLSInfo
+
+try:
+    import certifi
+except ImportError:  # pragma: no cover - optional fallback for minimal environments
+    certifi = None  # type: ignore[assignment]
 
 REDIRECT_STATUS_CODES = {301, 302, 303, 307, 308}
 
@@ -50,8 +57,95 @@ def _classify_page_type(url: str, content_type: str) -> str:
     return "other"
 
 
+def compute_tls_grade(info: TLSInfo) -> str:
+    """Compute a deterministic letter grade (A+/A/B/C/F) from TLS handshake and cert metadata."""
+    if not info.https_enabled:
+        return "F"
+
+    proto = (info.protocol_version or "").strip()
+    cipher = (info.cipher_name or "").upper()
+    sig = (info.signature_algorithm or "").lower()
+    key_alg = (info.key_algorithm or "").upper()
+    key_bits = info.key_bits
+
+    weak_cipher_tokens = ("RC4", "DES", "3DES", "MD5", "NULL", "EXPORT", "ADH", "AECDH")
+    if (
+        info.verified is False
+        or (info.days_until_expiry is not None and info.days_until_expiry < 0)
+        or proto in {"SSLv2", "SSLv3"}
+        or "md5" in sig
+        or "sha1" in sig
+        or (key_alg == "RSA" and key_bits is not None and key_bits < 1024)
+    ):
+        return "F"
+
+    if (
+        proto in {"TLSv1", "TLSv1.0", "TLSv1.1"}
+        or any(tok in cipher for tok in weak_cipher_tokens)
+        or (key_alg in {"RSA", "DSA"} and key_bits is not None and key_bits < 2048)
+        or (key_alg == "EC" and key_bits is not None and key_bits < 224)
+    ):
+        return "C"
+
+    if (
+        (info.days_until_expiry is not None and info.days_until_expiry <= 21)
+        or info.http_redirects_to_https is False
+    ):
+        return "B"
+
+    if proto == "TLSv1.3" and info.alpn_protocol == "h2":
+        return "A+"
+    if proto in {"TLSv1.2", "TLSv1.3"}:
+        return "A"
+    return "B"
+
+
+def _populate_crypto_fields(info: TLSInfo, der_cert: bytes | None) -> None:
+    """Parse DER-encoded X.509 certificate for key algorithm, key size, and signature hash."""
+    if not der_cert:
+        return
+    try:
+        cert = x509.load_der_x509_certificate(der_cert)
+        pub_key = cert.public_key()
+        if isinstance(pub_key, rsa.RSAPublicKey):
+            info.key_algorithm = "RSA"
+            info.key_bits = pub_key.key_size
+        elif isinstance(pub_key, ec.EllipticCurvePublicKey):
+            info.key_algorithm = "EC"
+            info.key_bits = pub_key.key_size
+        elif isinstance(pub_key, ed25519.Ed25519PublicKey):
+            info.key_algorithm = "Ed25519"
+            info.key_bits = 256
+        elif isinstance(pub_key, ed448.Ed448PublicKey):
+            info.key_algorithm = "Ed448"
+            info.key_bits = 448
+        elif isinstance(pub_key, dsa.DSAPublicKey):
+            info.key_algorithm = "DSA"
+            info.key_bits = pub_key.key_size
+        else:
+            info.key_algorithm = pub_key.__class__.__name__
+            info.key_bits = getattr(pub_key, "key_size", None)
+
+        sig_hash = cert.signature_hash_algorithm
+        if sig_hash is not None:
+            info.signature_algorithm = sig_hash.name.upper()
+        else:
+            info.signature_algorithm = cert.signature_algorithm_oid._name
+    except Exception:
+        pass
+
+
+def _create_verified_ssl_context() -> ssl.SSLContext:
+    """Create a verified TLS context using certifi's CA bundle when available."""
+    if certifi is not None:
+        cafile = certifi.where()
+        if cafile:
+            return ssl.create_default_context(cafile=cafile)
+    return ssl.create_default_context()
+
+
 def inspect_tls_sync(target_url: str, timeout: float = 6.0) -> TLSInfo:
-    """Deterministically inspect TLS protocol, cipher, and certificate metadata."""
+    """Deterministically inspect TLS protocol, cipher, ALPN, crypto key strength, and certificate metadata."""
     parsed = urlparse(target_url)
     host = parsed.hostname or ""
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -61,22 +155,31 @@ def inspect_tls_sync(target_url: str, timeout: float = 6.0) -> TLSInfo:
             host=host,
             port=port,
             https_enabled=False,
+            tls_grade="F",
             error="Target scheme is plain HTTP (no TLS transport).",
         )
 
     info = TLSInfo(host=host, port=port, https_enabled=True)
-    ctx = ssl.create_default_context()
+    ctx = _create_verified_ssl_context()
+    try:
+        ctx.set_alpn_protocols(["h2", "http/1.1"])
+    except Exception:
+        pass
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as tls_sock:
                 info.protocol_version = tls_sock.version()
+                info.alpn_protocol = tls_sock.selected_alpn_protocol()
                 cipher = tls_sock.cipher()
                 if cipher:
                     info.cipher_name = cipher[0]
                     info.cipher_bits = cipher[2]
                 cert = tls_sock.getpeercert()
+                der_cert = tls_sock.getpeercert(binary_form=True)
                 info.verified = True
                 _populate_cert_fields(info, cert)
+                _populate_crypto_fields(info, der_cert)
+                info.tls_grade = compute_tls_grade(info)
                 return info
     except ssl.SSLCertVerificationError as exc:
         info.verified = False
@@ -84,15 +187,22 @@ def inspect_tls_sync(target_url: str, timeout: float = 6.0) -> TLSInfo:
         # Retry unverified handshake ONLY to inspect weak protocol / expired cert metadata
         try:
             unverified_ctx = ssl._create_unverified_context()
+            try:
+                unverified_ctx.set_alpn_protocols(["h2", "http/1.1"])
+            except Exception:
+                pass
             with socket.create_connection((host, port), timeout=timeout) as sock:
                 with unverified_ctx.wrap_socket(sock, server_hostname=host) as tls_sock:
                     info.protocol_version = tls_sock.version()
+                    info.alpn_protocol = tls_sock.selected_alpn_protocol()
                     cipher = tls_sock.cipher()
                     if cipher:
                         info.cipher_name = cipher[0]
                         info.cipher_bits = cipher[2]
+                    _populate_crypto_fields(info, tls_sock.getpeercert(binary_form=True))
         except Exception:
             pass
+        info.tls_grade = compute_tls_grade(info)
         return info
     except Exception as exc:
         info.error = f"TLS inspection failed: {exc}"
@@ -313,6 +423,8 @@ class BoundedCrawler:
             else:
                 tls_info.http_redirects_to_https = False
                 tls_info.http_redirect_target = f"HTTP {resp.status_code} (no redirect)"
+            if tls_info.https_enabled and tls_info.tls_grade is not None:
+                tls_info.tls_grade = compute_tls_grade(tls_info)
         except Exception:
             tls_info.http_redirects_to_https = None
 
@@ -338,6 +450,8 @@ class BoundedCrawler:
                 https_enabled=parsed_seed.scheme == "https",
                 protocol_version="TLSv1.3" if parsed_seed.scheme == "https" else None,
                 verified=True if parsed_seed.scheme == "https" else None,
+                alpn_protocol="h2" if parsed_seed.scheme == "https" else None,
+                tls_grade="A+" if parsed_seed.scheme == "https" else "F",
             )
 
         client_kwargs: dict = {

@@ -5,6 +5,7 @@ import {
   GitCompareArrows,
   LayoutDashboard,
   Network,
+  Radar,
   Scale,
   Settings,
   Shield,
@@ -19,11 +20,13 @@ interface SidebarProps {
   health: HealthResponse | null
   findingsCount: number
   promptInjectionCount: number
+  deepIntelCount: number
 }
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof LayoutDashboard; desc: string }> = [
   { id: 'overview', label: 'Command Center', icon: LayoutDashboard, desc: 'Posture & scorecard' },
   { id: 'findings', label: 'Findings & Review', icon: ShieldAlert, desc: 'Grouped triage & review' },
+  { id: 'deep-intel', label: 'Deep Intelligence', icon: Radar, desc: 'Stack, TLS, API & JS intel' },
   { id: 'topology', label: 'Attack Surface', icon: Network, desc: 'Scope & redirect map' },
   { id: 'compliance', label: 'Compliance Matrix', icon: Scale, desc: 'OWASP / ISO / NIST' },
   { id: 'retest', label: 'Retest Diff Lab', icon: GitCompareArrows, desc: 'Before vs. After fixes' },
@@ -38,6 +41,7 @@ export function Sidebar({
   health,
   findingsCount,
   promptInjectionCount,
+  deepIntelCount,
 }: SidebarProps) {
   return (
     <aside
@@ -101,6 +105,11 @@ export function Sidebar({
                 {item.id === 'findings' && findingsCount > 0 && (
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tone-amber">
                     {findingsCount}
+                  </span>
+                )}
+                {item.id === 'deep-intel' && deepIntelCount > 0 && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tone-indigo">
+                    {deepIntelCount}
                   </span>
                 )}
                 {item.id === 'prompt-shield' && promptInjectionCount > 0 && (

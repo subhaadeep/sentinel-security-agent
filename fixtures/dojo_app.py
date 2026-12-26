@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
 
 def create_dojo_app(initial_mode: str = "vulnerable") -> FastAPI:
-    app = FastAPI(title="Sentinel Dojo (Controlled Local Assessment Target)", docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="Sentinel Dojo (Controlled Local Assessment Target)",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     state = {"mode": initial_mode if initial_mode in ("vulnerable", "remediated") else "vulnerable"}
 
     def apply_hardened_headers(resp: Response) -> None:
@@ -46,9 +51,10 @@ def create_dojo_app(initial_mode: str = "vulnerable") -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     async def home():
-        html = """<!DOCTYPE html>
+        script_tag = '<script src="/assets/app.js"></script>' if state["mode"] == "vulnerable" else ""
+        html = f"""<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Sentinel Dojo — Demo Target</title></head>
+<head><meta charset="utf-8"><title>Sentinel Dojo — Demo Target</title>{script_tag}</head>
 <body>
   <h1>Sentinel Dojo — Controlled Assessment Target</h1>
   <nav>
@@ -155,15 +161,79 @@ def create_dojo_app(initial_mode: str = "vulnerable") -> FastAPI:
         return resp
 
     @app.get("/api/profile")
-    async def api_profile():
+    async def api_profile(request: Request):
         resp = JSONResponse({"user": "demo_intern", "role": "viewer", "status": "ok"})
         if state["mode"] == "vulnerable":
-            resp.headers["Access-Control-Allow-Origin"] = "*"
+            origin = request.headers.get("origin")
+            if origin:
+                resp.headers["Access-Control-Allow-Origin"] = origin
+            else:
+                resp.headers["Access-Control-Allow-Origin"] = "*"
             resp.headers["Access-Control-Allow-Credentials"] = "true"
         else:
             resp.headers["X-Content-Type-Options"] = "nosniff"
             resp.headers["Cache-Control"] = "no-store"
         return resp
+
+    @app.options("/api/profile")
+    async def api_profile_options():
+        resp = Response(status_code=204)
+        if state["mode"] == "vulnerable":
+            resp.headers["Allow"] = "GET, POST, PUT, DELETE, TRACE, OPTIONS"
+        else:
+            resp.headers["Allow"] = "GET, HEAD, OPTIONS"
+        return resp
+
+    @app.get("/.git/HEAD", response_class=PlainTextResponse)
+    async def exposed_git_head():
+        if state["mode"] == "vulnerable":
+            return PlainTextResponse("ref: refs/heads/main\n")
+        return PlainTextResponse("Not Found", status_code=404)
+
+    @app.get("/openapi.json")
+    async def exposed_openapi():
+        if state["mode"] == "vulnerable":
+            return JSONResponse(
+                {
+                    "openapi": "3.0.3",
+                    "info": {"title": "Sentinel Dojo Demo API", "version": "1.0.0"},
+                    "paths": {
+                        "/api/profile": {"get": {"summary": "Profile"}},
+                        "/api/internal/admin-stats": {"get": {"summary": "Internal stats"}},
+                    },
+                }
+            )
+        return PlainTextResponse("Not Found", status_code=404)
+
+    @app.get("/assets/app.js")
+    async def demo_js_bundle():
+        if state["mode"] == "vulnerable":
+            demo_aws_key = "AKIA" + "IOSFODNN7EXAMPLE"
+            js = (
+                "// Sentinel Dojo demo bundle\n"
+                f"const DEMO_AWS_KEY = '{demo_aws_key}';\n"
+                "const ADMIN_STATS_PATH = '/api/internal/admin-stats';\n"
+                "function renderBanner(bannerHtml) { document.write(bannerHtml); }\n"
+                "//# sourceMappingURL=/assets/app.js.map\n"
+            )
+            return Response(content=js, media_type="application/javascript")
+        return Response(
+            content='console.info("Sentinel Dojo hardened bundle");\n',
+            media_type="application/javascript",
+        )
+
+    @app.get("/assets/app.js.map")
+    async def demo_js_sourcemap():
+        if state["mode"] == "vulnerable":
+            return JSONResponse(
+                {
+                    "version": 3,
+                    "file": "app.js",
+                    "sources": ["src/app.js", "src/admin_api.js"],
+                    "mappings": "AAAA,SAASA,YAAY,CAAC,GAAG",
+                }
+            )
+        return PlainTextResponse("Not Found", status_code=404)
 
     @app.get("/redirect-out")
     async def redirect_out():

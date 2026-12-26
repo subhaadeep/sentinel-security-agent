@@ -38,6 +38,88 @@ app = typer.Typer(
 )
 console = Console()
 
+SCAN_MODULE_CATALOG: list[dict[str, object]] = [
+    {
+        "id": "tls_crypto",
+        "name": "TLS & Cryptographic Posture",
+        "category": "Transport Security",
+        "checks": "TLS-001..006",
+        "profiles": "quick, standard, strict, lab, deep_scan",
+    },
+    {
+        "id": "headers_csp",
+        "name": "HTTP Security Headers & Deep CSP AST",
+        "category": "Browser Defense",
+        "checks": "WEB-HEADER-001..008",
+        "profiles": "quick, standard, strict, lab, deep_scan",
+    },
+    {
+        "id": "cookies_cors",
+        "name": "Session Cookies, Redirects & CORS Probes",
+        "category": "Session & Access",
+        "checks": "COOKIE-001..004, REDIR-001..003, CORS-001..002",
+        "profiles": "quick, standard, strict, lab, deep_scan",
+    },
+    {
+        "id": "tech_supply_chain",
+        "name": "Tech Stack, WAF/CDN, JS Secrets & DOM Sinks",
+        "category": "Supply Chain & Intel",
+        "checks": "TECH-001..004",
+        "profiles": "standard, strict, lab, deep_scan",
+    },
+    {
+        "id": "sensitive_exposure",
+        "name": "Exposed Files (.git, .env, Actuators, Source Maps)",
+        "category": "Exposure Hygiene",
+        "checks": "EXPOSURE-001..006",
+        "profiles": "deep_scan",
+    },
+    {
+        "id": "api_surface",
+        "name": "API Surface (OpenAPI, GraphQL, OPTIONS, Rate Limits)",
+        "category": "API Security",
+        "checks": "API-001..006",
+        "profiles": "api_surface, deep_scan",
+    },
+    {
+        "id": "dns_email_infra",
+        "name": "DNS Email Auth & CT Subdomains",
+        "category": "Infrastructure & Trust",
+        "checks": "DNS-001..006",
+        "profiles": "quick, standard, strict, deep_scan",
+    },
+    {
+        "id": "content_secrets",
+        "name": "HTML/DOM Hygiene, SRI, Forms & Embedded Secrets",
+        "category": "Client Hygiene",
+        "checks": "DOM-001..005, INFO-001..005",
+        "profiles": "quick, standard, strict, lab, deep_scan",
+    },
+]
+VALID_MODULE_IDS = {str(m["id"]) for m in SCAN_MODULE_CATALOG}
+
+
+@app.command("modules")
+def list_modules() -> None:
+    """List all 8 specialized non-destructive Sentinel scan engines."""
+    table = Table(title="Sentinel Specialized Scan Engines (All Non-Destructive)")
+    table.add_column("Module ID", style="cyan bold", no_wrap=True)
+    table.add_column("Engine Name", style="bold")
+    table.add_column("Category")
+    table.add_column("Check IDs", style="green")
+    table.add_column("Default Profiles", style="dim")
+    table.add_column("Safe", no_wrap=True)
+    for mod in SCAN_MODULE_CATALOG:
+        table.add_row(
+            str(mod["id"]),
+            str(mod["name"]),
+            str(mod["category"]),
+            str(mod["checks"]),
+            str(mod["profiles"]),
+            "[green]Yes[/green]",
+        )
+    console.print(table)
+
 
 @app.command()
 def serve(
@@ -88,27 +170,58 @@ def scan(
     target: str = typer.Option(..., "--target", "-t", help="Authorized target URL (http/https)."),
     authorized: bool = typer.Option(False, "--authorized", help="Confirm written authorization exists."),
     allow_localhost: bool = typer.Option(False, "--allow-localhost", help="Permit local test targets."),
-    profile: str = typer.Option("passive_standard", "--profile", "-p", help="Safe scan profile name."),
+    profile: str | None = typer.Option(None, "--profile", "-p", help="Safe scan profile name (e.g. passive_standard, deep_scan, api_surface)."),
+    deep: bool = typer.Option(False, "--deep", help="Enable Deep Scan mode (runs all 8 specialized non-destructive engines)."),
+    modules: str | None = typer.Option(None, "--modules", help="Comma-separated module IDs to run (e.g. api_surface,tls_crypto)."),
     scope_file: Path | None = typer.Option(None, "--scope-file", help="Optional YAML scope config file."),
     output_dir: Path | None = typer.Option(None, "--output-dir", "-o", help="Export JSON + HTML reports here."),
     no_ai: bool = typer.Option(False, "--no-ai", help="Run deterministic rules-only baseline."),
 ) -> None:
     """Run an authorized non-destructive assessment from the command line."""
+    selected_modules: list[str] | None = None
+    if modules:
+        parsed_mods = [m.strip() for m in modules.split(",") if m.strip()]
+        unknown = [m for m in parsed_mods if m not in VALID_MODULE_IDS]
+        if unknown:
+            console.print(
+                f"[bold red]INVALID MODULES:[/bold red] {', '.join(unknown)}. "
+                f"Run [cyan]sentinel modules[/cyan] to see valid module IDs."
+            )
+            raise typer.Exit(code=2)
+        selected_modules = list(dict.fromkeys(parsed_mods))
+
+    effective_profile = profile or ("deep_scan" if deep else "passive_standard")
     if scope_file and scope_file.exists():
         raw = yaml.safe_load(scope_file.read_text(encoding="utf-8")) or {}
         scope = ScopeConfig(**raw)
         if authorized:
             scope.written_authorization_confirmed = True
+        if profile:
+            scope.profile = profile
     else:
         host = (urlparse(target).hostname or "").lower()
         scope = ScopeConfig(
             target_url=target,
             allowed_domains=[host] if host else [],
             allow_localhost=allow_localhost,
-            profile=profile,
+            profile=effective_profile,
             written_authorization_confirmed=authorized,
             enable_ai_triage=not no_ai,
         )
+
+    updates: dict[str, object] = {}
+    is_deep = bool(deep or scope.profile == "deep_scan" or getattr(scope, "deep_scan", False))
+    if "deep_scan" in ScopeConfig.model_fields and is_deep:
+        updates["deep_scan"] = True
+    if "scan_modules" in ScopeConfig.model_fields:
+        if selected_modules is not None:
+            updates["scan_modules"] = selected_modules
+            if len(selected_modules) == len(SCAN_MODULE_CATALOG):
+                updates["deep_scan"] = True
+        elif is_deep:
+            updates["scan_modules"] = [str(m["id"]) for m in SCAN_MODULE_CATALOG]
+    if updates:
+        scope = scope.model_copy(update=updates)
 
     if not scope.written_authorization_confirmed:
         console.print("[bold red]BLOCKED:[/bold red] Pass --authorized to confirm explicit written authorization.")
@@ -130,6 +243,49 @@ def scan(
         table.add_row(f.finding_id, f.severity.value.upper(), f.check_id, f.title[:65], f"{int(f.confidence * 100)}%")
     console.print(table)
     console.print(f"[green]Executive Summary:[/green] {result.summary.executive_summary}")
+
+    deep_intel = getattr(result, "deep_intel", None)
+    if deep_intel is not None:
+        modules_executed = getattr(deep_intel, "modules_executed", None) or []
+        tech_stack = getattr(deep_intel, "tech_stack", None) or []
+        waf_cdn = getattr(deep_intel, "waf_cdn", None) or []
+        ct_subdomains = getattr(deep_intel, "ct_subdomains", None) or []
+        api_docs = getattr(deep_intel, "api_docs_found", None) or []
+        graphql_eps = getattr(deep_intel, "graphql_endpoints", None) or []
+        source_maps = getattr(deep_intel, "source_maps_found", None) or []
+        allowed_methods = getattr(deep_intel, "allowed_methods", None) or []
+        js_endpoints = getattr(deep_intel, "js_endpoints", None) or []
+        tls_grade = getattr(result.tls_info, "tls_grade", None) if result.tls_info else None
+        if any([modules_executed, tech_stack, waf_cdn, ct_subdomains, api_docs, graphql_eps, source_maps]):
+            intel_lines: list[str] = []
+            if modules_executed:
+                intel_lines.append(f"[bold]Modules Executed ({len(modules_executed)}):[/bold] {', '.join(modules_executed)}")
+            if tls_grade:
+                key_alg = getattr(result.tls_info, "key_algorithm", None) or "unknown"
+                key_bits = getattr(result.tls_info, "key_bits", None)
+                key_label = f"{key_alg} {key_bits}-bit" if key_bits else key_alg
+                intel_lines.append(f"[bold]TLS Crypto Grade:[/bold] {tls_grade} ({key_label})")
+            if tech_stack:
+                tech_names = [f"{t.name} {t.version}".strip() if getattr(t, "version", None) else t.name for t in tech_stack[:10]]
+                intel_lines.append(f"[bold]Tech Stack ({len(tech_stack)}):[/bold] {', '.join(tech_names)}")
+            if waf_cdn:
+                intel_lines.append(f"[bold]WAF / CDN:[/bold] {', '.join(waf_cdn)}")
+            if allowed_methods:
+                intel_lines.append(f"[bold]Allowed Methods:[/bold] {', '.join(allowed_methods)}")
+            if api_docs or graphql_eps:
+                intel_lines.append(
+                    f"[bold]API Surface:[/bold] {len(api_docs)} OpenAPI/Swagger, {len(graphql_eps)} GraphQL"
+                )
+            if source_maps or js_endpoints:
+                intel_lines.append(
+                    f"[bold]JS Intel:[/bold] {len(js_endpoints)} extracted endpoints, {len(source_maps)} source maps"
+                )
+            if ct_subdomains:
+                intel_lines.append(
+                    f"[bold]CT Subdomains ({len(ct_subdomains)}):[/bold] {', '.join(ct_subdomains[:8])}"
+                    + (" ..." if len(ct_subdomains) > 8 else "")
+                )
+            console.print(Panel("\n".join(intel_lines), title="Deep Intelligence Summary", border_style="cyan"))
 
     if output_dir:
         output_dir.mkdir(parents=True, exist_ok=True)

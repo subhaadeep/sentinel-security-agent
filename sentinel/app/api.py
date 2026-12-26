@@ -40,6 +40,137 @@ from sentinel.triage import PromptGuard
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 logger = logging.getLogger("sentinel.api")
 
+SCAN_MODULES: list[dict[str, Any]] = [
+    {
+        "id": "tls_crypto",
+        "name": "TLS & Cryptographic Posture",
+        "category": "Transport Security",
+        "description": "Evaluates HTTPS enforcement, TLS protocol version, cipher suite, X.509 certificate validity/expiry, public key algorithm & bit strength, signature hash, ALPN negotiation, and composite TLS grade.",
+        "checks": ["TLS-001", "TLS-002", "TLS-003", "TLS-004", "TLS-005", "TLS-006"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "headers_csp",
+        "name": "HTTP Security Headers & Deep CSP AST",
+        "category": "Browser Defense",
+        "description": "Audits HSTS, clickjacking defenses, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cache-Control, and parses Content-Security-Policy directives via AST inspection.",
+        "checks": [
+            "WEB-HEADER-001",
+            "WEB-HEADER-002",
+            "WEB-HEADER-003",
+            "WEB-HEADER-004",
+            "WEB-HEADER-005",
+            "WEB-HEADER-006",
+            "WEB-HEADER-007",
+            "WEB-HEADER-008",
+        ],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "cookies_cors",
+        "name": "Session Cookies, Redirects & CORS Probes",
+        "category": "Session & Access",
+        "description": "Checks HttpOnly/Secure/SameSite/__Host- cookie attributes (values redacted), out-of-scope or protocol-downgrade redirects, and passive CORS origin reflection policies.",
+        "checks": ["COOKIE-001", "COOKIE-002", "COOKIE-003", "COOKIE-004", "REDIR-001", "REDIR-002", "REDIR-003", "CORS-001", "CORS-002"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "tech_supply_chain",
+        "name": "Tech Stack, WAF/CDN, JS Secrets & DOM Sinks",
+        "category": "Supply Chain & Intel",
+        "description": "Fingerprints web servers, frameworks, WAF/CDN edges, and outdated JS libraries; inspects bounded first-party JS bundles for redacted secrets, internal route strings, and risky DOM sinks.",
+        "checks": ["TECH-001", "TECH-002", "TECH-003", "TECH-004"],
+        "default_profiles": ["passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "sensitive_exposure",
+        "name": "Exposed Files & Diagnostic Artifacts",
+        "category": "Exposure Hygiene",
+        "description": "Signature-verified, read-only probes for exposed .git/HEAD, .env (values redacted), actuator/debug endpoints, JS source maps, .DS_Store/directory listings, and OIDC/JWKS metadata — eliminating SPA HTML 200 false positives.",
+        "checks": ["EXPOSURE-001", "EXPOSURE-002", "EXPOSURE-003", "EXPOSURE-004", "EXPOSURE-005", "EXPOSURE-006"],
+        "default_profiles": ["deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "api_surface",
+        "name": "API Surface, OpenAPI & GraphQL Probes",
+        "category": "API Security",
+        "description": "Read-only OPTIONS method audit, passive CORS reflection & null-origin tests, signature-verified OpenAPI/Swagger discovery, GET GraphQL __typename probe, verbose error headers, and rate-limit posture.",
+        "checks": ["API-001", "API-002", "API-003", "API-004", "API-005", "API-006"],
+        "default_profiles": ["api_surface", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "dns_email_infra",
+        "name": "DNS Email Auth & CT Subdomains",
+        "category": "Infrastructure & Trust",
+        "description": "Inspects SPF (including permissive +all/?all), DMARC enforcement, CAA, DNSSEC (DNSKEY/DS), MTA-STS, MX/NS records, and read-only Certificate Transparency (crt.sh) subdomain enumeration in Deep Scan mode.",
+        "checks": ["DNS-001", "DNS-002", "DNS-003", "DNS-004", "DNS-005", "DNS-006"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "content_secrets",
+        "name": "HTML/DOM Hygiene, SRI, Forms & Embedded Secrets",
+        "category": "Client Hygiene",
+        "description": "Checks mixed content, Subresource Integrity (SRI) on third-party scripts, insecure password forms, CSRF token heuristics, reverse tabnabbing, banner leakage, security.txt, and redacted HTML debug/secret leaks.",
+        "checks": ["DOM-001", "DOM-002", "DOM-003", "DOM-004", "DOM-005", "INFO-001", "INFO-002", "INFO-003", "INFO-004", "INFO-005"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+]
+
+VALID_SCAN_MODULE_IDS = frozenset(mod["id"] for mod in SCAN_MODULES)
+
+
+def _apply_module_options(
+    scope: ScopeConfig,
+    *,
+    deep_scan: bool = False,
+    scan_modules: list[str] | None = None,
+) -> ScopeConfig:
+    """Safely apply deep_scan and scan_modules onto ScopeConfig if supported by the model."""
+    deduped: list[str] | None = None
+    if scan_modules is not None:
+        cleaned = [m.strip() for m in scan_modules if m and m.strip()]
+        unknown = [m for m in cleaned if m not in VALID_SCAN_MODULE_IDS]
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Unknown scan module ID(s): {', '.join(unknown)}. "
+                    f"Valid IDs: {', '.join(m['id'] for m in SCAN_MODULES)}."
+                ),
+            )
+        deduped = list(dict.fromkeys(cleaned))
+
+    effective_deep = bool(
+        deep_scan
+        or scope.profile == "deep_scan"
+        or getattr(scope, "deep_scan", False)
+    )
+    effective_modules: list[str] | None = None
+    if effective_deep and deduped is None:
+        effective_modules = [m["id"] for m in SCAN_MODULES]
+    elif deduped is not None:
+        effective_modules = deduped
+        if len(deduped) == len(SCAN_MODULES):
+            effective_deep = True
+
+    updates: dict[str, Any] = {}
+    if "deep_scan" in ScopeConfig.model_fields:
+        updates["deep_scan"] = effective_deep
+    if effective_modules is not None and "scan_modules" in ScopeConfig.model_fields:
+        updates["scan_modules"] = effective_modules
+
+    if updates:
+        return scope.model_copy(update=updates)
+    return scope
+
 
 def _build_dojo_scope(
     mode: str,
@@ -94,6 +225,8 @@ class DojoScanRequest(BaseModel):
     mode: str = Field(default="vulnerable", pattern="^(vulnerable|remediated)$")
     enable_ai_triage: bool = True
     operator: str = "Subhadeep Chowdhury"
+    deep_scan: bool = False
+    scan_modules: list[str] | None = None
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -236,6 +369,16 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 "execution_enabled": zap_status.execution_enabled,
                 "mode": zap_status.mode,
             },
+            "modules_available": len(SCAN_MODULES),
+        }
+
+    @app.get("/api/modules")
+    async def list_modules():
+        """Return metadata for all 8 specialized non-destructive Sentinel scan engines."""
+        return {
+            "modules": SCAN_MODULES,
+            "total": len(SCAN_MODULES),
+            "all_module_ids": [mod["id"] for mod in SCAN_MODULES],
         }
 
     @app.get("/api/profiles")
@@ -314,12 +457,18 @@ def create_app(database_url: str | None = None) -> FastAPI:
             if host:
                 scope.allowed_domains = [host]
 
+        scope = _apply_module_options(
+            scope,
+            deep_scan=bool(getattr(scope, "deep_scan", False) or scope.profile == "deep_scan"),
+            scan_modules=getattr(scope, "scan_modules", None),
+        )
+
         scan_id = f"SCN-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{abs(hash(scope.target_url + str(datetime.now().timestamp()))) % 100000:05d}"
 
         if wait or is_serverless:
             if is_serverless:
-                scope.max_pages = min(scope.max_pages, 10)
-                scope.max_requests = min(scope.max_requests, 25)
+                scope.max_pages = min(scope.max_pages, 8)
+                scope.max_requests = min(scope.max_requests, 28)
                 scope.timeout_seconds = min(scope.timeout_seconds, 5.0)
             pipeline = SentinelPipeline(settings=settings)
             try:
@@ -345,8 +494,17 @@ def create_app(database_url: str | None = None) -> FastAPI:
             authorization_reference=f"Local synthetic test target ({label} mode)",
         )
         scope.enable_ai_triage = req.enable_ai_triage
+        scope = _apply_module_options(
+            scope,
+            deep_scan=req.deep_scan,
+            scan_modules=req.scan_modules,
+        )
         scan_id = f"DOJO-{req.mode[:4].upper()}-{datetime.now(UTC).strftime('%H%M%S')}"
         if wait or is_serverless:
+            if is_serverless:
+                scope.max_pages = min(scope.max_pages, 8)
+                scope.max_requests = min(scope.max_requests, 28)
+                scope.timeout_seconds = min(scope.timeout_seconds, 5.0)
             pipeline = SentinelPipeline(settings=settings, transport=transport)
             scan = await pipeline.run(scope, scan_id=scan_id)
             repo.save_scan(scan)

@@ -8,8 +8,12 @@
 [![Streamlit Companion](https://img.shields.io/badge/Companion-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![OWASP Top 10:2025](https://img.shields.io/badge/Standards-OWASP%202025%20%7C%20ISO%2027001%20%7C%20NIST%20CSF%202.0-10B981)](#multi-framework-compliance-mapping)
 [![Tests](https://img.shields.io/badge/Pytest-23%2F23%20Passing-22C55E)](#quantitative-evaluation-measured-results)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-sentinel--security--agent.vercel.app-0EA5E9?logo=vercel&logoColor=white)](https://sentinel-security-agent.vercel.app)
+[![GitHub Repo](https://img.shields.io/badge/GitHub-sentinel--security--agent-181717?logo=github&logoColor=white)](https://github.com/subhaadeep/sentinel-security-agent)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/subhaadeep/sentinel-security-agent)
 
+> **Live Demo:** Try Sentinel immediately at **[https://sentinel-security-agent.vercel.app](https://sentinel-security-agent.vercel.app)** (auto-seeded with Baseline & Remediated Sentinel Dojo scans).
+>
 > **Free Cloud Deployment:** Launch in 1 click on **Render (Free Docker Blueprint)** above, or see [`docs/FREE_HOSTING_GUIDE.md`](docs/FREE_HOSTING_GUIDE.md) for **Hugging Face Spaces (16 GB RAM free)**, **Vercel Serverless + PostgreSQL**, and **Altare.gg Docker Compose**. Freshly hosted instances automatically seed Sentinel Dojo demo scans on cold start so the dashboard never opens blank.
 
 **Sentinel** is an authorized, non-destructive, evidence-driven website security assessment agent developed as a B.Tech CSE internship project (Sikkim Manipal University, in the context of **Nyutron Labs Private Limited**). Rather than granting an LLM unrestricted network or shell access, Sentinel enforces a **constrained 9-stage state machine** combining strict scope controls, deterministic web security checks, indirect prompt-injection defense, evidence-grounded AI triage, human-in-the-loop review, and client-ready compliance reporting.
@@ -71,6 +75,27 @@
   - Launch either the flagship **React + FastAPI Sentinel Command Center** (`sentinel serve`) or the **Streamlit Companion Dashboard** (`sentinel streamlit`).
 - **Flexible Storage (Local SQLite + Altare.gg Free-Tier PostgreSQL):**
   - Zero-config SQLite locally, or connect to PostgreSQL/MySQL hosted on **Altare.gg's free tier** via `SENTINEL_DATABASE_URL` with live connection testing in the UI and CLI (`sentinel db-check`).
+
+---
+
+## Deep Scan Mode & 8 Specialized Non-Destructive Scan Engines
+
+Enable **Deep Scan Mode** (`--deep`, `profile: "deep_scan"`, or the **Deep Scan** selector in the Command Center) to orchestrate all **8 modular, ScopeGuard-enforced assessment engines** (`GET /api/modules` / `sentinel modules`). Every engine performs strictly **authorized, non-destructive, read-only posture checks** with redacted secrets and zero exploitation payloads.
+
+| # | Module ID | Engine Name | Check IDs | Non-Destructive Scope |
+| :-: | --- | --- | --- | --- |
+| 1 | `tls_crypto` | **TLS & Cryptographic Posture** | `TLS-001`..`TLS-006` | HTTPS enforcement, TLS version, cipher strength, X.509 expiry, key algorithm/bits, signature hash, ALPN & TLS grade (`A+`–`F`). |
+| 2 | `headers_csp` | **HTTP Security Headers & Deep CSP AST** | `WEB-HEADER-001`..`008` | HSTS, clickjacking defense, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control`, and AST inspection of CSP directives. |
+| 3 | `cookies_cors` | **Session Cookies, Redirects & CORS Probes** | `COOKIE-001`..`004`, `REDIR-001`..`003`, `CORS-001`..`002` | Cookie flags (`HttpOnly`/`Secure`/`SameSite`/`__Host-`, values redacted), redirect downgrades/escapes, and passive CORS header checks. |
+| 4 | `tech_supply_chain` | **Tech Stack, WAF/CDN, JS Secrets & DOM Sinks** | `TECH-001`..`004` | Server/framework/WAF/CDN fingerprinting, outdated library checks, bounded first-party JS bundle scan for redacted secrets, internal route extraction, and risky DOM sinks. |
+| 5 | `sensitive_exposure` | **Exposed Files & Diagnostic Artifacts** | `EXPOSURE-001`..`006` | Content-signature-verified read-only checks for `.git/HEAD`, `.env` (values redacted), actuator/debug routes, `.js.map` source maps, `.DS_Store`/dir listings, and OIDC/JWKS metadata. |
+| 6 | `api_surface` | **API Surface, OpenAPI & GraphQL Probes** | `API-001`..`006` | Safe `OPTIONS` method check, passive CORS reflection/`null` origin test, OpenAPI/Swagger JSON verification, read-only `GET` GraphQL `{__typename}`, debug headers, and rate-limit posture. |
+| 7 | `dns_email_infra` | **DNS Email Auth & CT Subdomains** | `DNS-001`..`006` | SPF (incl. `+all`/`?all`), DMARC enforcement, CAA, DNSSEC (`DNSKEY`/`DS`), MTA-STS, MX/NS posture, plus read-only Certificate Transparency (`crt.sh`) subdomain discovery in Deep Scan mode. |
+| 8 | `content_secrets` | **HTML/DOM Hygiene, SRI, Forms & Embedded Secrets** | `DOM-001`..`005`, `INFO-001`..`005` | Mixed content, third-party SRI checks, insecure password forms, CSRF token heuristics, reverse tabnabbing, banner leakage, `security.txt`, and redacted HTML secret/debug comments. |
+
+> **Strict Safety Boundary (Non-Destructive vs. Out-of-Scope):** Sentinel checks observable HTTP/TLS/DNS metadata, read-only `GET`/`OPTIONS` responses, and content-signature-verified exposure files **within explicit written authorization**. Exploitation, fuzzing, brute-forcing, credential stuffing, state-changing requests (`POST`/`PUT`/`DELETE` payloads), and DoS/stress tests remain strictly out of scope.
+>
+> **Serverless Budget (`VERCEL=1`):** On Vercel serverless deployments, inline scans cap `max_pages <= 8`, `max_requests <= 28`, and `timeout_seconds <= 5.0` so even full Deep Scans complete reliably inside the 60s function limit.
 
 ---
 
@@ -139,6 +164,15 @@ sentinel evaluate
 
 # Run an authorized CLI scan and export JSON, HTML, SARIF, and Markdown reports
 sentinel scan --target https://approved-target.example/ --authorized --output-dir ./reports_output
+
+# Run a full Deep Scan (all 8 specialized non-destructive engines)
+sentinel scan --target https://approved-target.example/ --authorized --deep --output-dir ./reports_output
+
+# Run a custom subset of specialized scan engines
+sentinel scan --target https://approved-target.example/ --authorized --modules api_surface,tls_crypto,sensitive_exposure
+
+# List all 8 specialized scan engines and their check coverage
+sentinel modules
 
 # Run standalone Sentinel Dojo local lab server
 sentinel dojo --mode vulnerable --port 8099

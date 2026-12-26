@@ -75,6 +75,27 @@ class PipelineStage(StrEnum):
     REPORT = "report"
 
 
+ALL_SCAN_MODULES: tuple[str, ...] = (
+    "tls_crypto",
+    "headers_csp",
+    "cookies_cors",
+    "tech_supply_chain",
+    "sensitive_exposure",
+    "api_surface",
+    "dns_email_infra",
+    "content_secrets",
+)
+
+DEFAULT_SCAN_MODULES: list[str] = [
+    "tls_crypto",
+    "headers_csp",
+    "cookies_cors",
+    "tech_supply_chain",
+    "content_secrets",
+    "dns_email_infra",
+]
+
+
 class ScopeConfig(BaseModel):
     """Explicit authorization and safety boundary for a Sentinel scan."""
 
@@ -104,6 +125,14 @@ class ScopeConfig(BaseModel):
     max_redirects: int = Field(default=5, ge=0, le=10)
     check_dns_posture: bool = Field(default=True)
     check_well_known: bool = Field(default=True)
+    deep_scan: bool = Field(
+        default=False,
+        description="When True (or profile=='deep_scan'), executes all 8 modular security engines.",
+    )
+    scan_modules: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_SCAN_MODULES),
+        description="Modular security engine IDs permitted to execute for this scan.",
+    )
 
     # Authorization audit fields
     written_authorization_confirmed: bool = Field(
@@ -131,6 +160,17 @@ class ScopeConfig(BaseModel):
             return [d.strip().lower().rstrip(".") for d in self.allowed_domains if d.strip()]
         host = (urlparse(self.target_url).hostname or "").lower().rstrip(".")
         return [host] if host else []
+
+    def effective_scan_modules(self) -> list[str]:
+        """Resolve active scan modules; deep_scan automatically enables all 8 engines."""
+        if self.profile == "deep_scan" or self.deep_scan:
+            return list(ALL_SCAN_MODULES)
+        valid = set(ALL_SCAN_MODULES)
+        selected: list[str] = []
+        for mod in self.scan_modules:
+            if mod in valid and mod not in selected:
+                selected.append(mod)
+        return selected or list(DEFAULT_SCAN_MODULES)
 
 
 class RedirectHop(BaseModel):
@@ -163,6 +203,36 @@ class TLSInfo(BaseModel):
     error: str | None = None
     http_redirects_to_https: bool | None = None
     http_redirect_target: str | None = None
+    key_algorithm: str | None = None
+    key_bits: int | None = None
+    signature_algorithm: str | None = None
+    alpn_protocol: str | None = None
+    tls_grade: str | None = None
+
+
+class TechFingerprint(BaseModel):
+    """Detected server, framework, CDN/WAF, or client-side library fingerprint."""
+
+    name: str
+    category: str
+    version: str | None = None
+    confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    evidence: str = ""
+
+
+class DeepIntel(BaseModel):
+    """Aggregated non-destructive reconnaissance and deep-scan intelligence."""
+
+    tech_stack: list[TechFingerprint] = Field(default_factory=list)
+    waf_cdn: list[str] = Field(default_factory=list)
+    js_endpoints: list[str] = Field(default_factory=list)
+    js_bundles_inspected: int = 0
+    source_maps_found: list[str] = Field(default_factory=list)
+    api_docs_found: list[str] = Field(default_factory=list)
+    allowed_methods: list[str] = Field(default_factory=list)
+    graphql_endpoints: list[str] = Field(default_factory=list)
+    ct_subdomains: list[str] = Field(default_factory=list)
+    modules_executed: list[str] = Field(default_factory=list)
 
 
 class AssetRecord(BaseModel):
@@ -333,6 +403,7 @@ class ScanRun(BaseModel):
     ai_model: str = "sentinel-evidence-rules-v1"
     tls_info: TLSInfo | None = None
     dns_posture: dict[str, Any] = Field(default_factory=dict)
+    deep_intel: DeepIntel = Field(default_factory=DeepIntel)
     assets: list[AssetRecord] = Field(default_factory=list)
     blocked_urls: list[dict[str, Any]] = Field(default_factory=list)
     redirect_graph: list[RedirectHop] = Field(default_factory=list)

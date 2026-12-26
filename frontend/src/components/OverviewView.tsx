@@ -6,6 +6,7 @@ import {
   Globe,
   Layers,
   Lock,
+  Radar,
   Radio,
   Shield,
   ShieldAlert,
@@ -49,7 +50,7 @@ interface OverviewViewProps {
   onDeleteScan: (scanId: string) => void
   onInspectFinding: (f: Finding) => void
   onNavigate: (tab: NavTab) => void
-  onLaunchDojo: (mode: 'vulnerable' | 'remediated') => void
+  onLaunchDojo: (mode: 'vulnerable' | 'remediated', deepScan?: boolean) => void
   onLaunchScan: (scope: Partial<ScopeConfig>) => Promise<void>
   onOpenNewScan: () => void
 }
@@ -484,6 +485,82 @@ export function OverviewView({
                 </div>
               )
             })}
+          </div>
+        </section>
+      )}
+
+      {/* Deep Intelligence Compact Summary Strip */}
+      {scan && (
+        <section
+          aria-label="Deep Intelligence Summary"
+          className="sentinel-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-wrap">
+            <div className="w-8 h-8 rounded-lg pill-deep-active flex items-center justify-center shrink-0">
+              <Radar className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  Deep Intelligence
+                </h3>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tone-indigo">
+                  {scan.deep_intel?.modules_executed?.length || 0}/8 engines
+                </span>
+                {scan.tls_info?.tls_grade && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tone-emerald">
+                    TLS {scan.tls_info.tls_grade}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                {(scan.deep_intel?.waf_cdn || []).slice(0, 3).map((edge) => (
+                  <span
+                    key={edge}
+                    className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full tone-emerald"
+                  >
+                    {edge}
+                  </span>
+                ))}
+                {(scan.deep_intel?.tech_stack || []).slice(0, 5).map((t, i) => (
+                  <span
+                    key={`${t.name}-${i}`}
+                    className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-full tone-slate"
+                  >
+                    {t.name}
+                    {t.version ? ` v${t.version}` : ''}
+                  </span>
+                ))}
+                {(!scan.deep_intel ||
+                  ((scan.deep_intel.tech_stack?.length || 0) === 0 &&
+                    (scan.deep_intel.waf_cdn?.length || 0) === 0)) && (
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    Run a Deep Scan above to fingerprint stack, TLS crypto, APIs &amp; JS bundles.
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {(!scan.deep_intel?.modules_executed?.length ||
+              scan.deep_intel.modules_executed.length < 8) && (
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={() => onLaunchDojo('vulnerable', true)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold pill-deep-idle cursor-pointer disabled:opacity-50"
+              >
+                Deep Demo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('deep-intel')}
+              className="pill-deep-active px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:brightness-110"
+            >
+              Open Deep Intelligence →
+            </button>
           </div>
         </section>
       )}

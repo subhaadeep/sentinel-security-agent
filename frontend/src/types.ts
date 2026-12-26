@@ -87,6 +87,27 @@ export interface AssetRecord {
   observed_at: string
 }
 
+export interface TechFingerprint {
+  name: string
+  category: string
+  version?: string | null
+  confidence: number
+  evidence?: string
+}
+
+export interface DeepIntel {
+  tech_stack: TechFingerprint[]
+  waf_cdn: string[]
+  js_endpoints: string[]
+  js_bundles_inspected: number
+  source_maps_found: string[]
+  api_docs_found: string[]
+  allowed_methods: string[]
+  graphql_endpoints: string[]
+  ct_subdomains: string[]
+  modules_executed: string[]
+}
+
 export interface TLSInfo {
   host: string
   port: number
@@ -94,6 +115,11 @@ export interface TLSInfo {
   protocol_version: string | null
   cipher_name: string | null
   cipher_bits: number | null
+  key_algorithm?: string | null
+  key_bits?: number | null
+  signature_algorithm?: string | null
+  alpn_protocol?: string | null
+  tls_grade?: string | null
   cert_subject: Record<string, string>
   cert_issuer: Record<string, string>
   san_hosts: string[]
@@ -193,6 +219,8 @@ export interface ScopeConfig {
   authorization_reference: string
   enable_ai_triage: boolean
   llm_provider_override?: string | null
+  deep_scan?: boolean
+  scan_modules?: string[]
 }
 
 export interface ScanRun {
@@ -206,6 +234,7 @@ export interface ScanRun {
   ai_model: string
   tls_info: TLSInfo | null
   dns_posture: Record<string, unknown>
+  deep_intel?: DeepIntel
   assets: AssetRecord[]
   blocked_urls: Array<{ url: string; reason: string; context: string }>
   redirect_graph: RedirectHop[]
@@ -320,6 +349,7 @@ export interface EvaluationResult {
 export type NavTab =
   | 'overview'
   | 'findings'
+  | 'deep-intel'
   | 'topology'
   | 'compliance'
   | 'retest'

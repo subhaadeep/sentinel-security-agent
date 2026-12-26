@@ -179,4 +179,41 @@ def run_tls_https_checks(target_url: str, tls_info: TLSInfo | None) -> list[Find
             )
         )
 
+    # Weak certificate signature hash or key length (TLS-006)
+    sig_alg = (tls_info.signature_algorithm or "").lower()
+    weak_sig = any(tok in sig_alg for tok in ("sha1", "md5"))
+    key_alg = (tls_info.key_algorithm or "").upper()
+    weak_key = (
+        (key_alg in {"RSA", "DSA"} and tls_info.key_bits is not None and tls_info.key_bits < 2048)
+        or (key_alg == "EC" and tls_info.key_bits is not None and tls_info.key_bits < 224)
+    )
+    if weak_sig or weak_key:
+        reasons: list[str] = []
+        if weak_sig:
+            reasons.append(f"weak signature hash ({tls_info.signature_algorithm})")
+        if weak_key:
+            reasons.append(f"insufficient {key_alg} key length ({tls_info.key_bits} bits)")
+        findings.append(
+            Finding(
+                finding_id="TMP",
+                asset=target_url,
+                check_id="TLS-006",
+                title=f"Weak TLS certificate cryptography: {', '.join(reasons)}",
+                category="tls",
+                severity=Severity.HIGH,
+                confidence=0.97,
+                evidence={
+                    "key_algorithm": tls_info.key_algorithm,
+                    "key_bits": tls_info.key_bits,
+                    "signature_algorithm": tls_info.signature_algorithm,
+                    "tls_grade": tls_info.tls_grade,
+                },
+                raw_evidence=tls_info.model_dump(mode="json"),
+                impact="Deprecated hash algorithms (SHA-1/MD5) or short public keys (RSA/DSA < 2048 bits) weaken server identity verification and violate modern CA/Browser Forum standards.",
+                recommendation="Reissue the TLS certificate using SHA-256 (or stronger) with at least RSA-2048 or ECDSA P-256 (EC-256) / Ed25519 keys.",
+                source=FindingSource.DETERMINISTIC_CHECK,
+                compliance=get_compliance_mapping("TLS-006"),
+            )
+        )
+
     return findings

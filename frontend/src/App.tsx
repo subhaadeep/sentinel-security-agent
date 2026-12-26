@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from './api/client'
 import { AttackSurfaceGraph } from './components/AttackSurfaceGraph'
 import { ComplianceMatrix } from './components/ComplianceMatrix'
+import { DeepIntelView } from './components/DeepIntelView'
 import { EvaluationView } from './components/EvaluationView'
 import { FindingModal } from './components/FindingModal'
 import { FindingsTable } from './components/FindingsTable'
@@ -179,19 +180,19 @@ export function App() {
     }
   }
 
-  const handleLaunchDojo = async (mode: 'vulnerable' | 'remediated') => {
+  const handleLaunchDojo = async (mode: 'vulnerable' | 'remediated', deepScan = false) => {
     setIsScanning(true)
     setActiveStage('discover')
     setActiveTab('overview')
     try {
-      const res = await api.startDojoScan(mode, true)
+      const res = await api.startDojoScan(mode, true, deepScan)
       if (res.status === 'completed' || !res.stream_url) {
         const full = res as ScanRun
         registerCompletedScan(full)
         setIsScanning(false)
         setActiveStage(null)
         showToast(
-          `Demo Lab (${mode}) complete — Grade ${full.summary.grade} (${full.summary.security_score}/100, ${full.summary.total_findings} findings)`,
+          `${deepScan ? 'Deep ' : ''}Demo Lab (${mode}) complete — Grade ${full.summary.grade} (${full.summary.security_score}/100, ${full.summary.total_findings} findings)`,
         )
         return
       }
@@ -237,6 +238,11 @@ export function App() {
         health={health}
         findingsCount={selectedScan?.summary.total_findings || 0}
         promptInjectionCount={selectedScan?.summary.prompt_injections_neutralized || 0}
+        deepIntelCount={
+          selectedScan?.deep_intel?.tech_stack?.length ||
+          selectedScan?.deep_intel?.modules_executed?.length ||
+          0
+        }
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -293,6 +299,15 @@ export function App() {
                 Launch a scan or click &quot;Demo Lab&quot; to inspect findings.
               </div>
             ))}
+
+          {activeTab === 'deep-intel' && (
+            <DeepIntelView
+              scan={selectedScan}
+              isScanning={isScanning}
+              onRunDeepDemo={() => handleLaunchDojo('vulnerable', true)}
+              onOpenNewScan={() => setLaunchModalOpen(true)}
+            />
+          )}
 
           {activeTab === 'topology' &&
             (selectedScan ? (

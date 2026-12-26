@@ -27,11 +27,14 @@ from sentinel import __version__
 from sentinel.checks import (
     compute_scan_summary,
     normalize_and_deduplicate,
+    run_api_surface_checks,
     run_content_dom_checks,
     run_cookie_checks,
     run_dns_posture_checks,
+    run_exposure_hygiene_checks,
     run_header_checks,
     run_redirect_and_cors_checks,
+    run_tech_js_intel_checks,
     run_tls_https_checks,
 )
 from sentinel.config import Settings, get_settings
@@ -148,34 +151,105 @@ class SentinelPipeline:
                 f"Discovered {len(discovery.assets)} assets ({guard.requests_made} reqs, {len(guard.blocked_records)} blocked)",
             )
 
-            # Stage 4: INSPECT (Deterministic Security Checks)
+            # Stage 4: INSPECT (Modular Deterministic Security Engines)
             t0 = time.perf_counter()
             await self._emit(on_event, {"type": "stage_start", "scan_id": sid, "stage": PipelineStage.INSPECT.value})
+            active_modules = scope.effective_scan_modules()
+            active_module_set = set(active_modules)
+            is_deep = scope.profile == "deep_scan" or scope.deep_scan
+            modules_executed: list[str] = []
             raw_findings: list[Finding] = []
-            raw_findings.extend(run_tls_https_checks(seed_dec.normalized_url, discovery.tls_info))
-            raw_findings.extend(run_header_checks(discovery.assets))
-            raw_findings.extend(run_cookie_checks(discovery.assets))
-            raw_findings.extend(run_redirect_and_cors_checks(discovery.assets, discovery.redirect_graph))
-            raw_findings.extend(
-                run_content_dom_checks(
-                    discovery.assets,
-                    robots_txt=discovery.robots_txt,
-                    security_txt=discovery.security_txt,
-                    origin_url=seed_dec.normalized_url,
+            discovered_source_maps: list[str] = []
+
+            if "tls_crypto" in active_module_set:
+                raw_findings.extend(run_tls_https_checks(seed_dec.normalized_url, discovery.tls_info))
+                modules_executed.append("tls_crypto")
+
+            if "headers_csp" in active_module_set:
+                raw_findings.extend(run_header_checks(discovery.assets))
+                modules_executed.append("headers_csp")
+
+            if "cookies_cors" in active_module_set:
+                raw_findings.extend(run_cookie_checks(discovery.assets))
+                raw_findings.extend(run_redirect_and_cors_checks(discovery.assets, discovery.redirect_graph))
+                modules_executed.append("cookies_cors")
+
+            if "content_secrets" in active_module_set:
+                raw_findings.extend(
+                    run_content_dom_checks(
+                        discovery.assets,
+                        robots_txt=discovery.robots_txt,
+                        security_txt=discovery.security_txt,
+                        origin_url=seed_dec.normalized_url,
+                    )
                 )
-            )
-            if scope.check_dns_posture and self.transport is None:
+                modules_executed.append("content_secrets")
+
+            if "tech_supply_chain" in active_module_set:
+                tech_findings, tech_intel = await run_tech_js_intel_checks(
+                    seed_dec.normalized_url,
+                    discovery.assets,
+                    guard,
+                    fetch_bundles=is_deep,
+                    transport=self.transport,
+                )
+                raw_findings.extend(tech_findings)
+                scan.deep_intel.tech_stack = tech_intel["tech_stack"]
+                scan.deep_intel.waf_cdn = tech_intel["waf_cdn"]
+                scan.deep_intel.js_endpoints = tech_intel["js_endpoints"]
+                scan.deep_intel.js_bundles_inspected = tech_intel["js_bundles_inspected"]
+                discovered_source_maps = tech_intel["source_maps_discovered"]
+                modules_executed.append("tech_supply_chain")
+
+            if "sensitive_exposure" in active_module_set:
+                exp_findings, exp_intel = await run_exposure_hygiene_checks(
+                    seed_dec.normalized_url,
+                    guard,
+                    assets=discovery.assets,
+                    discovered_source_maps=discovered_source_maps,
+                    transport=self.transport,
+                )
+                raw_findings.extend(exp_findings)
+                scan.deep_intel.source_maps_found = exp_intel["source_maps_found"]
+                modules_executed.append("sensitive_exposure")
+
+            if "api_surface" in active_module_set:
+                api_findings, api_intel = await run_api_surface_checks(
+                    seed_dec.normalized_url,
+                    discovery.assets,
+                    guard,
+                    transport=self.transport,
+                )
+                raw_findings.extend(api_findings)
+                scan.deep_intel.allowed_methods = api_intel["allowed_methods"]
+                scan.deep_intel.api_docs_found = api_intel["api_docs_found"]
+                scan.deep_intel.graphql_endpoints = api_intel["graphql_endpoints"]
+                modules_executed.append("api_surface")
+
+            if "dns_email_infra" in active_module_set and scope.check_dns_posture and self.transport is None:
                 dns_posture, dns_findings = await asyncio.to_thread(
-                    run_dns_posture_checks, seed_dec.normalized_url, enabled=True
+                    run_dns_posture_checks,
+                    seed_dec.normalized_url,
+                    enabled=True,
+                    deep_scan=is_deep,
                 )
                 scan.dns_posture = dns_posture
+                scan.deep_intel.ct_subdomains = list(dns_posture.get("ct_subdomains", []))
                 raw_findings.extend(dns_findings)
+                modules_executed.append("dns_email_infra")
+
+            scan.deep_intel.modules_executed = modules_executed
+            scan.blocked_urls = list(guard.blocked_records)
+
             if extra_findings:
                 raw_findings.extend(extra_findings)
             await record_stage(
                 PipelineStage.INSPECT,
                 t0,
-                f"Executed deterministic checks across TLS, headers, CSP, cookies, CORS, DOM ({len(raw_findings)} raw observations)",
+                (
+                    f"Executed {len(modules_executed)} engine(s) [{', '.join(modules_executed)}] "
+                    f"({len(raw_findings)} raw observations)"
+                ),
             )
 
             # Stage 5: PROMPT_SANITIZE (Adversarial Prompt-Injection Shield)
@@ -259,6 +333,7 @@ class SentinelPipeline:
                 tls_info=scan.tls_info,
                 dns_posture=scan.dns_posture,
                 redirect_graph=scan.redirect_graph,
+                deep_intel=scan.deep_intel,
             )
             prelim_summary.executive_summary = self.triage_engine.synthesize_executive_summary(
                 scope.target_url, scan.findings, prelim_summary

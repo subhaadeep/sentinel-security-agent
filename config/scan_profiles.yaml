@@ -18,6 +18,12 @@ profiles:
     check_well_known: true
     allow_localhost: false
     active_mode: false
+    deep_scan: false
+    scan_modules:
+      - tls_crypto
+      - headers_csp
+      - cookies_cors
+      - tech_supply_chain
 
   passive_standard:
     label: "Passive Standard Assessment"
@@ -35,6 +41,65 @@ profiles:
     check_well_known: true
     allow_localhost: false
     active_mode: false
+    deep_scan: false
+    scan_modules:
+      - tls_crypto
+      - headers_csp
+      - cookies_cors
+      - tech_supply_chain
+      - content_secrets
+      - dns_email_infra
+
+  deep_scan:
+    label: "Deep Security Audit (8 Engines)"
+    description: "Comprehensive non-destructive assessment enabling all 8 modular engines: TLS crypto grading, headers/CSP, cookies/CORS, tech & JS bundle intelligence, sensitive exposure hygiene, API surface discovery, DNS/CT intel, and DOM/content secrets."
+    max_pages: 45
+    max_depth: 3
+    max_requests: 140
+    rate_limit_rps: 4.0
+    concurrency: 4
+    timeout_seconds: 10.0
+    max_response_bytes: 2097152
+    follow_redirects: true
+    max_redirects: 5
+    check_dns_posture: true
+    check_well_known: true
+    allow_localhost: false
+    active_mode: false
+    deep_scan: true
+    scan_modules:
+      - tls_crypto
+      - headers_csp
+      - cookies_cors
+      - tech_supply_chain
+      - sensitive_exposure
+      - api_surface
+      - dns_email_infra
+      - content_secrets
+
+  api_surface:
+    label: "API Surface & Exposure Audit"
+    description: "Focused read-only API assessment covering HTTP OPTIONS/methods, CORS reflection, OpenAPI/Swagger, GraphQL probes, sensitive exposure hygiene, TLS, and headers."
+    max_pages: 20
+    max_depth: 2
+    max_requests: 75
+    rate_limit_rps: 3.0
+    concurrency: 3
+    timeout_seconds: 8.0
+    max_response_bytes: 1572864
+    follow_redirects: true
+    max_redirects: 5
+    check_dns_posture: false
+    check_well_known: true
+    allow_localhost: false
+    active_mode: false
+    deep_scan: false
+    scan_modules:
+      - tls_crypto
+      - headers_csp
+      - cookies_cors
+      - sensitive_exposure
+      - api_surface
 
   lab_controlled:
     label: "Controlled Local Lab (Sentinel Dojo)"

@@ -38,13 +38,13 @@ export const api = {
       body: JSON.stringify(scope),
     }),
 
-  startDojoScan: (mode: 'vulnerable' | 'remediated', enableAi = true) =>
+  startDojoScan: (mode: 'vulnerable' | 'remediated', enableAi = true, deepScan = false) =>
     req<{ scan_id: string; mode?: string; status: string; stream_url?: string } & Partial<ScanRun>>(
       '/api/scans/dojo',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, enable_ai_triage: enableAi }),
+        body: JSON.stringify({ mode, enable_ai_triage: enableAi, deep_scan: deepScan }),
       },
     ),
 
