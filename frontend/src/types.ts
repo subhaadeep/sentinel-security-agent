@@ -131,16 +131,35 @@ export interface StageMetric {
   summary: string
 }
 
+export interface PassedControl {
+  control_id: string
+  title: string
+  pillar: string
+  detail: string
+}
+
+export interface PillarScore {
+  id: string
+  name: string
+  score: number
+  max_score: number
+  percentage: number
+  status: 'strong' | 'good' | 'needs_attention' | 'critical'
+}
+
 export interface ScanSummary {
   security_score: number
   grade: string
   total_findings: number
+  unique_issue_types?: number
   severity_counts: Record<Severity, number>
   assets_discovered: number
   requests_sent: number
   blocked_out_of_scope: number
   prompt_injections_neutralized: number
   ai_grounding_rate: number
+  passed_controls?: PassedControl[]
+  pillar_scores?: PillarScore[]
   compliance_frameworks: {
     owasp_top10_2025?: Record<string, number>
     iso27001_2022?: Record<string, number>

@@ -1,5 +1,16 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Search, Sparkles } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  List,
+  Search,
+  Sparkles,
+} from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
 import type { Finding, ReviewStatus, Severity } from '../types'
 import { SeverityBadge, StatusPill } from './SeverityBadge'
 
@@ -12,6 +23,19 @@ const SEV_WEIGHT: Record<Severity, number> = {
 }
 
 type SortField = 'finding_id' | 'severity' | 'confidence' | 'check_id' | 'status'
+type ScopeTab = 'actionable' | 'info' | 'all'
+type ViewMode = 'grouped' | 'flat'
+
+interface GroupedFinding {
+  groupKey: string
+  representative: Finding
+  items: Finding[]
+  affectedCount: number
+  uniqueAssets: number
+  verifiedCount: number
+  aiCount: number
+  reviewedCount: number
+}
 
 interface FindingsTableProps {
   findings: Finding[]
@@ -19,6 +43,14 @@ interface FindingsTableProps {
 }
 
 export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
+  const hasActionable = useMemo(
+    () => findings.some((f) => f.severity !== 'info'),
+    [findings],
+  )
+
+  const [scopeTab, setScopeTab] = useState<ScopeTab>(hasActionable ? 'actionable' : 'all')
+  const [viewMode, setViewMode] = useState<ViewMode>('grouped')
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set())
   const [search, setSearch] = useState('')
   const [sevFilter, setSevFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -31,17 +63,20 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
     [],
   )
 
-  const handleSort = (field: SortField, label: string) => {
-    const nextDir: 'ascending' | 'descending' =
-      sortField === field && sortDir === 'ascending' ? 'descending' : 'ascending'
-    setSortField(field)
-    setSortDir(nextDir)
-    setAnnouncement(`Sorted findings by ${label}, ${nextDir}, ${filtered.length} rows`)
-  }
+  const actionableCount = useMemo(
+    () => findings.filter((f) => f.severity !== 'info').length,
+    [findings],
+  )
+  const infoCount = useMemo(
+    () => findings.filter((f) => f.severity === 'info').length,
+    [findings],
+  )
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     const base = findings.filter((f) => {
+      if (scopeTab === 'actionable' && f.severity === 'info') return false
+      if (scopeTab === 'info' && f.severity !== 'info') return false
       if (sevFilter !== 'all' && f.severity !== sevFilter) return false
       if (statusFilter !== 'all' && f.status !== statusFilter) return false
       if (q) {
@@ -66,23 +101,204 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
           return factor * collator.compare(a.status, b.status)
       }
     })
-  }, [findings, search, sevFilter, statusFilter, sortField, sortDir, collator])
+  }, [findings, scopeTab, search, sevFilter, statusFilter, sortField, sortDir, collator])
+
+  const grouped = useMemo<GroupedFinding[]>(() => {
+    const map = new Map<string, Finding[]>()
+    for (const f of filtered) {
+      const key = `${f.check_id}::${f.severity}`
+      const bucket = map.get(key)
+      if (bucket) bucket.push(f)
+      else map.set(key, [f])
+    }
+
+    const groups: GroupedFinding[] = []
+    for (const [groupKey, items] of map.entries()) {
+      const rep = items.reduce((best, cur) =>
+        cur.confidence > best.confidence ? cur : best,
+      )
+      const uniqueAssets = new Set(items.map((x) => x.asset)).size
+      const aiCount = items.filter((x) => x.ai_triage !== null).length
+      const verifiedCount = items.filter((x) => x.ai_triage?.grounding_verified).length
+      const reviewedCount = items.filter((x) => x.status !== 'needs_review').length
+      groups.push({
+        groupKey,
+        representative: rep,
+        items,
+        affectedCount: items.length,
+        uniqueAssets,
+        verifiedCount,
+        aiCount,
+        reviewedCount,
+      })
+    }
+
+    const factor = sortDir === 'ascending' ? 1 : -1
+    return groups.sort((a, b) => {
+      switch (sortField) {
+        case 'severity': {
+          const diff = SEV_WEIGHT[a.representative.severity] - SEV_WEIGHT[b.representative.severity]
+          if (diff !== 0) return factor * diff
+          return b.affectedCount - a.affectedCount
+        }
+        case 'confidence':
+          return factor * (a.representative.confidence - b.representative.confidence)
+        case 'finding_id':
+          return factor * collator.compare(a.representative.finding_id, b.representative.finding_id)
+        case 'check_id':
+          return factor * collator.compare(a.representative.check_id, b.representative.check_id)
+        case 'status':
+          return factor * collator.compare(a.representative.status, b.representative.status)
+      }
+    })
+  }, [filtered, sortField, sortDir, collator])
+
+  const rowCountLabel =
+    viewMode === 'grouped'
+      ? `${grouped.length} unique checks across ${filtered.length} instances`
+      : `${filtered.length} flat instances`
+
+  const handleSort = (field: SortField, label: string) => {
+    const nextDir: 'ascending' | 'descending' =
+      sortField === field && sortDir === 'ascending' ? 'descending' : 'ascending'
+    setSortField(field)
+    setSortDir(nextDir)
+    setAnnouncement(`Sorted findings by ${label}, ${nextDir}, showing ${rowCountLabel}`)
+  }
+
+  const handleTabChange = (tab: ScopeTab) => {
+    setScopeTab(tab)
+    if (tab === 'actionable' && sevFilter === 'info') setSevFilter('all')
+    if (tab === 'info' && sevFilter !== 'all' && sevFilter !== 'info') setSevFilter('all')
+    setAnnouncement(`Switched filter tab to ${tab}`)
+  }
+
+  const handleSevChip = (sev: string) => {
+    setSevFilter(sev)
+    if (sev === 'info' && scopeTab === 'actionable') setScopeTab('all')
+    if (sev !== 'all' && sev !== 'info' && scopeTab === 'info') setScopeTab('actionable')
+  }
+
+  const toggleGroupExpand = (groupKey: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(groupKey)) next.delete(groupKey)
+      else next.add(groupKey)
+      return next
+    })
+  }
 
   const renderSortIcon = (field: SortField) => {
-    if (sortField !== field) return <ArrowUpDown className="w-3.5 h-3.5 opacity-45" aria-hidden="true" />
+    if (sortField !== field) {
+      return <ArrowUpDown className="w-3.5 h-3.5 opacity-45" aria-hidden="true" />
+    }
     return sortDir === 'ascending' ? (
-      <ArrowUp className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+      <ArrowUp className="w-3.5 h-3.5" style={{ color: 'var(--accent-cyan)' }} aria-hidden="true" />
     ) : (
-      <ArrowDown className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+      <ArrowDown className="w-3.5 h-3.5" style={{ color: 'var(--accent-cyan)' }} aria-hidden="true" />
     )
   }
 
+  const sevChips =
+    scopeTab === 'actionable'
+      ? (['all', 'critical', 'high', 'medium', 'low'] as const)
+      : scopeTab === 'info'
+        ? (['all', 'info'] as const)
+        : (['all', 'critical', 'high', 'medium', 'low', 'info'] as const)
+
   return (
-    <div className="sentinel-card p-5 space-y-4">
+    <div className="sentinel-card p-5 space-y-4 animate-panel-in">
+      {/* Top Toolbar: Actionable / Info / All Segmented Tabs + Grouped vs All Instances Toggle */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div
+          role="tablist"
+          aria-label="Finding Category Tabs"
+          className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-surface-elevated)] border"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          {(
+            [
+              { id: 'actionable' as const, label: 'Actionable Issues', count: actionableCount },
+              { id: 'info' as const, label: 'Informational Hints', count: infoCount },
+              { id: 'all' as const, label: 'All', count: findings.length },
+            ]
+          ).map((tab) => {
+            const active = scopeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => handleTabChange(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm border border-[var(--border-subtle)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full ${
+                    active ? 'tone-cyan' : 'tone-slate'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Grouped vs Flat Toggle */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div
+            role="group"
+            aria-label="Table Grouping Mode"
+            className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-surface-elevated)] border"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === 'grouped'}
+              onClick={() => {
+                setViewMode('grouped')
+                setAnnouncement(`Switched to Grouped by Check view, ${grouped.length} unique checks`)
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                viewMode === 'grouped'
+                  ? 'tone-cyan shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+              Grouped by Check
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'flat'}
+              onClick={() => {
+                setViewMode('flat')
+                setAnnouncement(`Switched to All Instances view, ${filtered.length} rows`)
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                viewMode === 'flat'
+                  ? 'tone-cyan shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" aria-hidden="true" />
+              All Instances
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Row: Search + Severity Chips + Status Select */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search
-            className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
+            className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -96,17 +312,17 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {(['all', 'critical', 'high', 'medium', 'low', 'info'] as const).map((sev) => (
+          {sevChips.map((sev) => (
             <button
               key={sev}
               type="button"
-              onClick={() => setSevFilter(sev)}
-              className="px-2.5 py-1 rounded-full text-xs font-semibold capitalize border transition-all cursor-pointer"
-              style={{
-                background: sevFilter === sev ? 'var(--accent-cyan)' : 'var(--bg-surface-elevated)',
-                color: sevFilter === sev ? '#031520' : 'var(--text-secondary)',
-                borderColor: sevFilter === sev ? 'var(--accent-cyan)' : 'var(--border-subtle)',
-              }}
+              aria-pressed={sevFilter === sev}
+              onClick={() => handleSevChip(sev)}
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize transition-all cursor-pointer ${
+                sevFilter === sev
+                  ? 'tone-cyan'
+                  : 'text-[var(--text-secondary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+              }`}
             >
               {sev}
             </button>
@@ -119,19 +335,43 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
             className="sentinel-input !py-1.5 !px-2.5 !text-xs !w-auto"
           >
             <option value="all">All Statuses</option>
-            {(['needs_review', 'confirmed', 'false_positive', 'accepted_risk', 'remediated'] as ReviewStatus[]).map(
-              (st) => (
-                <option key={st} value={st}>
-                  {st.replace('_', ' ')}
-                </option>
-              ),
-            )}
+            {(
+              ['needs_review', 'confirmed', 'false_positive', 'accepted_risk', 'remediated'] as ReviewStatus[]
+            ).map((st) => (
+              <option key={st} value={st}>
+                {st.replace('_', ' ')}
+              </option>
+            ))}
           </select>
         </div>
       </div>
 
-      {/* Screen-reader live announcement for sort actions */}
-      <div role="status" className="visually-hidden">
+      {/* Subtle summary line */}
+      <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+        <span>
+          Showing <strong className="text-[var(--text-primary)]">{rowCountLabel}</strong>
+        </span>
+        {viewMode === 'grouped' && grouped.some((g) => g.affectedCount > 1) && (
+          <button
+            type="button"
+            onClick={() => {
+              const multi = grouped.filter((g) => g.affectedCount > 1).map((g) => g.groupKey)
+              if (expandedGroups.size >= multi.length) {
+                setExpandedGroups(new Set())
+              } else {
+                setExpandedGroups(new Set(multi))
+              }
+            }}
+            className="font-semibold hover:underline cursor-pointer"
+            style={{ color: 'var(--tone-cyan-text)' }}
+          >
+            {expandedGroups.size > 0 ? 'Collapse expanded groups' : 'Expand all affected pages'}
+          </button>
+        )}
+      </div>
+
+      {/* Screen-reader live announcement for sort & filter actions */}
+      <div role="status" aria-live="polite" className="visually-hidden">
         {announcement}
       </div>
 
@@ -144,7 +384,7 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
       >
         <table className="sentinel-table">
           <caption id="findings-table-caption" className="visually-hidden">
-            Normalized Security Findings and AI Triage Table ({filtered.length} shown)
+            Normalized Security Findings and AI Triage Table ({rowCountLabel})
           </caption>
           <thead>
             <tr>
@@ -175,7 +415,9 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                   Check {renderSortIcon('check_id')}
                 </button>
               </th>
-              <th scope="col">Observation &amp; Asset</th>
+              <th scope="col">
+                {viewMode === 'grouped' ? 'Observation & Affected Pages' : 'Observation & Asset'}
+              </th>
               <th scope="col" aria-sort={sortField === 'confidence' ? sortDir : undefined}>
                 <button
                   type="button"
@@ -197,21 +439,189 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
               </th>
             </tr>
           </thead>
+
           <tbody>
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-10 text-sm text-[var(--text-secondary)]">
-                  No findings match the active filter criteria.
+                  {scopeTab === 'actionable' && infoCount > 0 ? (
+                    <div className="space-y-2">
+                      <p>No actionable security issues match the active filters.</p>
+                      <button
+                        type="button"
+                        onClick={() => handleTabChange('info')}
+                        className="text-xs font-semibold hover:underline cursor-pointer"
+                        style={{ color: 'var(--tone-cyan-text)' }}
+                      >
+                        View {infoCount} informational hints →
+                      </button>
+                    </div>
+                  ) : (
+                    'No findings match the active filter criteria.'
+                  )}
                 </td>
               </tr>
+            ) : viewMode === 'grouped' ? (
+              grouped.map((g) => {
+                const f = g.representative
+                const isExpanded = expandedGroups.has(g.groupKey)
+                const isMulti = g.affectedCount > 1
+
+                return (
+                  <Fragment key={g.groupKey}>
+                    <tr
+                      onClick={() => onInspect(f)}
+                      className="cursor-pointer"
+                    >
+                      <td className="font-mono font-semibold whitespace-nowrap">
+                        <span style={{ color: 'var(--tone-cyan-text)' }}>{f.finding_id}</span>
+                        {isMulti && (
+                          <div className="text-[10px] font-normal text-[var(--text-muted)]">
+                            +{g.affectedCount - 1} more
+                          </div>
+                        )}
+                      </td>
+
+                      <td>
+                        <SeverityBadge severity={f.severity} />
+                      </td>
+
+                      <td className="font-mono text-xs font-semibold whitespace-nowrap">
+                        {f.check_id}
+                      </td>
+
+                      <td className="max-w-lg">
+                        <div className="font-semibold text-[var(--text-primary)] leading-snug">
+                          {f.title}
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap mt-1">
+                          {isMulti ? (
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggleGroupExpand(g.groupKey)
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold tone-cyan hover:brightness-105 cursor-pointer"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                              ) : (
+                                <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                              )}
+                              {g.uniqueAssets === g.affectedCount
+                                ? `${g.affectedCount} pages affected`
+                                : `${g.affectedCount} instances (${g.uniqueAssets} pages)`}
+                            </button>
+                          ) : (
+                            <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate max-w-md">
+                              {f.asset}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-[10px] text-[var(--text-muted)] mt-1">
+                          {f.compliance.owasp_top10_2025} • {f.compliance.cwe_id}
+                        </div>
+                      </td>
+
+                      <td className="font-mono text-xs font-semibold whitespace-nowrap">
+                        {Math.round(f.confidence * 100)}%
+                      </td>
+
+                      <td className="whitespace-nowrap">
+                        {g.aiCount > 0 ? (
+                          g.verifiedCount === g.aiCount ? (
+                            <span
+                              className="inline-flex items-center gap-1 text-xs font-semibold"
+                              style={{ color: 'var(--tone-emerald-text)' }}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              Verified
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 text-xs font-semibold"
+                              style={{ color: 'var(--tone-amber-text)' }}
+                            >
+                              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                              {g.verifiedCount}/{g.aiCount} Verified
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-xs text-[var(--text-muted)]">Rules Only</span>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap">
+                        {isMulti && g.reviewedCount > 0 && g.reviewedCount < g.affectedCount ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tone-cyan">
+                            {g.reviewedCount}/{g.affectedCount} Reviewed
+                          </span>
+                        ) : (
+                          <StatusPill status={f.status} />
+                        )}
+                      </td>
+                    </tr>
+
+                    {isMulti && isExpanded && (
+                      <tr className="nested-group-row" style={{ background: 'var(--bg-surface-elevated)' }}>
+                        <td colSpan={7} className="!p-0">
+                          <div className="px-4 py-3 sm:pl-12 space-y-1.5 border-l-2" style={{ borderColor: 'var(--accent-cyan)' }}>
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+                              Affected URLs for {f.check_id} ({g.affectedCount}) — click any row to inspect evidence
+                            </div>
+                            <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
+                              {g.items.map((item) => (
+                                <button
+                                  key={item.finding_id}
+                                  type="button"
+                                  onClick={() => onInspect(item)}
+                                  className="w-full text-left px-3 py-2 rounded-lg border flex items-center justify-between gap-3 hover:bg-[var(--bg-surface-hover)] cursor-pointer transition-colors"
+                                  style={{
+                                    background: 'var(--bg-surface)',
+                                    borderColor: 'var(--border-subtle)',
+                                  }}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <code
+                                      className="text-[11px] font-mono font-semibold shrink-0"
+                                      style={{ color: 'var(--tone-cyan-text)' }}
+                                    >
+                                      {item.finding_id}
+                                    </code>
+                                    <span className="text-xs font-mono text-[var(--text-primary)] truncate">
+                                      {item.asset}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2.5 shrink-0">
+                                    <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                                      {Math.round(item.confidence * 100)}%
+                                    </span>
+                                    <StatusPill status={item.status} />
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })
             ) : (
               filtered.map((f) => (
                 <tr key={f.finding_id} onClick={() => onInspect(f)} className="cursor-pointer">
-                  <td className="font-mono font-semibold text-cyan-400">{f.finding_id}</td>
+                  <td className="font-mono font-semibold whitespace-nowrap" style={{ color: 'var(--tone-cyan-text)' }}>
+                    {f.finding_id}
+                  </td>
                   <td>
                     <SeverityBadge severity={f.severity} />
                   </td>
-                  <td className="font-mono text-xs">{f.check_id}</td>
+                  <td className="font-mono text-xs font-semibold whitespace-nowrap">{f.check_id}</td>
                   <td className="max-w-md">
                     <div className="font-semibold text-[var(--text-primary)] leading-snug">
                       {f.title}
@@ -223,18 +633,24 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                       {f.compliance.owasp_top10_2025} • {f.compliance.cwe_id}
                     </div>
                   </td>
-                  <td className="font-mono text-xs font-semibold">
+                  <td className="font-mono text-xs font-semibold whitespace-nowrap">
                     {Math.round(f.confidence * 100)}%
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap">
                     {f.ai_triage ? (
                       f.ai_triage.grounding_verified ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-semibold"
+                          style={{ color: 'var(--tone-emerald-text)' }}
+                        >
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                           Verified
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400">
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-semibold"
+                          style={{ color: 'var(--tone-amber-text)' }}
+                        >
                           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                           Flagged
                         </span>
@@ -243,7 +659,7 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                       <span className="text-xs text-[var(--text-muted)]">Rules Only</span>
                     )}
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap">
                     <StatusPill status={f.status} />
                   </td>
                 </tr>

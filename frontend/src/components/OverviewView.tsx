@@ -1,11 +1,16 @@
 import {
   Activity,
   CheckCircle2,
-  FlaskConical,
+  Cookie,
+  ExternalLink,
   Globe,
+  Layers,
+  Lock,
+  Radio,
   Shield,
   ShieldAlert,
   ShieldBan,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react'
@@ -19,9 +24,19 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { Finding, NavTab, ScanListItem, ScanRun, StageMetric } from '../types'
+import type {
+  Finding,
+  NavTab,
+  PillarScore,
+  ScanListItem,
+  ScanRun,
+  ScopeConfig,
+  Severity,
+  StageMetric,
+} from '../types'
 import { PipelineStepper } from './PipelineStepper'
 import { PostureGauge } from './PostureGauge'
+import { QuickScanBar } from './QuickScanBar'
 import { SeverityBadge } from './SeverityBadge'
 
 interface OverviewViewProps {
@@ -35,6 +50,7 @@ interface OverviewViewProps {
   onInspectFinding: (f: Finding) => void
   onNavigate: (tab: NavTab) => void
   onLaunchDojo: (mode: 'vulnerable' | 'remediated') => void
+  onLaunchScan: (scope: Partial<ScopeConfig>) => Promise<void>
   onOpenNewScan: () => void
 }
 
@@ -42,8 +58,66 @@ const SEV_COLORS: Record<string, string> = {
   Critical: '#f43f5e',
   High: '#f97316',
   Medium: '#eab308',
-  Low: '#38bdf8',
+  Low: '#0ea5e9',
   Info: '#94a3b8',
+}
+
+const SEV_WEIGHT: Record<Severity, number> = {
+  critical: 5,
+  high: 4,
+  medium: 3,
+  low: 2,
+  info: 1,
+}
+
+const PILLAR_META: Record<
+  PillarScore['status'],
+  { label: string; pillClass: string; barColor: string }
+> = {
+  strong: {
+    label: 'Strong',
+    pillClass: 'tone-emerald',
+    barColor: '#10b981',
+  },
+  good: {
+    label: 'Good',
+    pillClass: 'tone-cyan',
+    barColor: '#0ea5e9',
+  },
+  needs_attention: {
+    label: 'Needs Attention',
+    pillClass: 'tone-amber',
+    barColor: '#f59e0b',
+  },
+  critical: {
+    label: 'Critical',
+    pillClass: 'tone-rose',
+    barColor: '#f43f5e',
+  },
+}
+
+function getPillarIcon(id: string) {
+  switch (id) {
+    case 'transport':
+    case 'transport_tls':
+    case 'tls':
+      return Lock
+    case 'headers':
+    case 'defense_headers':
+      return ShieldCheck
+    case 'cookies':
+    case 'cookies_sessions':
+      return Cookie
+    case 'app':
+    case 'app_cors_content':
+    case 'content':
+      return Layers
+    case 'dns':
+    case 'trust_dns':
+      return Radio
+    default:
+      return Shield
+  }
 }
 
 export function OverviewView({
@@ -57,60 +131,63 @@ export function OverviewView({
   onInspectFinding,
   onNavigate,
   onLaunchDojo,
+  onLaunchScan,
   onOpenNewScan,
 }: OverviewViewProps) {
   if (!scan && !isScanning) {
     return (
-      <div className="sentinel-card p-8 sm:p-12 cyber-grid-bg text-center space-y-6 max-w-4xl mx-auto mt-6">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-500 to-indigo-600 flex items-center justify-center mx-auto shadow-xl shadow-cyan-500/25">
-          <Shield className="w-8 h-8 text-white" aria-hidden="true" />
-        </div>
-        <div className="space-y-2 max-w-xl mx-auto">
+      <div className="space-y-6 max-w-5xl mx-auto mt-2 animate-panel-in">
+        <div className="text-center space-y-2 pt-2">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 via-cyan-500 to-indigo-600 flex items-center justify-center mx-auto shadow-lg shadow-sky-500/20">
+            <Shield className="w-6 h-6 text-white" aria-hidden="true" />
+          </div>
           <h2 className="text-2xl sm:text-3xl font-display font-extrabold tracking-tight">
-            Sentinel Command Center
+            Sentinel Security Command Center
           </h2>
-          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Constrained, evidence-driven website security assessment agent. Deterministic checks establish raw observations, ScopeGuard enforces explicit written authorization, PromptGuard neutralizes adversarial web payloads, and bounded AI triages remediation steps.
+          <p className="text-sm text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed">
+            Evidence-driven passive website assessment. Deterministic checks establish raw facts, ScopeGuard enforces authorization, PromptGuard blocks adversarial payloads, and bounded AI accelerates remediation.
           </p>
         </div>
 
-        <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
-          <button
-            type="button"
-            onClick={() => onLaunchDojo('vulnerable')}
-            className="px-5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 hover:brightness-110 inline-flex items-center gap-2 shadow-lg shadow-cyan-500/20 cursor-pointer"
-          >
-            <FlaskConical className="w-4 h-4" aria-hidden="true" />
-            1-Click Demo: Scan Vulnerable Dojo
-          </button>
+        <QuickScanBar
+          onLaunch={onLaunchScan}
+          onLaunchDojo={onLaunchDojo}
+          isScanning={isScanning}
+        />
+
+        <div className="flex justify-center">
           <button
             type="button"
             onClick={onOpenNewScan}
-            className="px-5 py-2.5 rounded-xl text-sm font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
-            style={{ borderColor: 'var(--border-strong)' }}
+            className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4 cursor-pointer"
           >
-            Launch Custom Authorized Scan
+            Prefer the full scope wizard modal? Open Launch Modal →
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-left">
           {[
             {
               title: '100% Scope Enforcement',
-              body: 'Strict allowlist, per-hop redirect validation, SSRF & cloud-metadata blocking, and request budgets.',
+              body: 'Strict allowlist, per-hop redirect validation, SSRF & metadata blocking, and conservative request budgets.',
+              tone: 'tone-cyan',
             },
             {
-              title: 'Prompt-Injection Shield',
-              body: 'Untrusted HTML comments and headers are sanitized and logged as AI-SEC-001 alerts before AI triage.',
+              title: 'Calibrated 5-Pillar Scoring',
+              body: 'Deduplicated rubric credits verified TLS, HSTS, SPF/DMARC, and headers instead of multiplying noise across pages.',
+              tone: 'tone-emerald',
             },
             {
               title: 'OWASP 2025 / ISO / NIST',
-              body: 'Client-ready HTML, JSON, SARIF, and Markdown reports mapped to compliance controls and retest diffs.',
+              body: 'Audit-ready HTML, JSON, SARIF, and Markdown reports mapped to compliance controls and before/after retest diffs.',
+              tone: 'tone-indigo',
             },
           ].map((c) => (
-            <div key={c.title} className="sentinel-card-elevated p-4">
-              <div className="text-xs font-bold text-cyan-400">{c.title}</div>
-              <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">{c.body}</p>
+            <div key={c.title} className="sentinel-card p-4 space-y-1.5">
+              <span className={`inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${c.tone}`}>
+                {c.title}
+              </span>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{c.body}</p>
             </div>
           ))}
         </div>
@@ -125,6 +202,20 @@ export function OverviewView({
     low: 0,
     info: 0,
   }
+
+  const uniqueIssueTypes = scan
+    ? (scan.summary.unique_issue_types ??
+      new Set(scan.findings.map((f) => `${f.check_id}::${f.severity}`)).size)
+    : 0
+
+  const actionableCount =
+    (sevCounts.critical || 0) +
+    (sevCounts.high || 0) +
+    (sevCounts.medium || 0) +
+    (sevCounts.low || 0)
+
+  const pillarScores = scan?.summary.pillar_scores || []
+  const passedControls = scan?.summary.passed_controls || []
 
   const severityChartData = [
     { name: 'Critical', count: sevCounts.critical || 0 },
@@ -142,33 +233,76 @@ export function OverviewView({
     .map(([name, count]) => ({ name: name.replace('_', ' '), count }))
     .sort((a, b) => b.count - a.count)
 
+  // Group top priority observations by check_id+severity so the overview highlights distinct risks first
+  const priorityGroups = (() => {
+    if (!scan) return []
+    const map = new Map<string, { rep: Finding; count: number }>()
+    for (const f of scan.findings) {
+      const key = `${f.check_id}::${f.severity}`
+      const existing = map.get(key)
+      if (!existing) {
+        map.set(key, { rep: f, count: 1 })
+      } else {
+        existing.count += 1
+        if (f.confidence > existing.rep.confidence) {
+          existing.rep = f
+        }
+      }
+    }
+    return [...map.values()]
+      .sort((a, b) => {
+        const wDiff = SEV_WEIGHT[b.rep.severity] - SEV_WEIGHT[a.rep.severity]
+        if (wDiff !== 0) return wDiff
+        return b.count - a.count
+      })
+      .slice(0, 6)
+  })()
+
   const displayedStages = isScanning ? liveStages : scan?.stage_metrics || []
 
   return (
-    <div className="space-y-6">
-      {/* Hero Security Posture Banner */}
+    <div className="space-y-4 sm:space-y-5 animate-panel-in">
+      {/* Hero Quick-Scan Bar (Always accessible at the top) */}
+      <QuickScanBar
+        compact
+        currentTargetUrl={scan?.scope.target_url}
+        onLaunch={onLaunchScan}
+        onLaunchDojo={onLaunchDojo}
+        isScanning={isScanning}
+      />
+
+      {/* Crisp Hero Security Posture Banner (sized cleanly above the fold at 1440x900) */}
       {scan && (
-        <section className="sentinel-card p-6 cyber-grid-bg">
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-6 items-center">
-            <div className="space-y-3 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap text-xs">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-mono font-semibold bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 pulse-dot" />
+        <section className="sentinel-card p-5 cyber-grid-bg">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-5 items-center">
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-mono font-semibold tone-cyan">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full pulse-dot"
+                    style={{ background: 'var(--accent-cyan)' }}
+                    aria-hidden="true"
+                  />
                   {scan.scan_id}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full font-mono bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+                <span className="px-2.5 py-0.5 rounded-full font-mono tone-slate">
                   {scan.scope.engagement_id}
                 </span>
                 <span className="text-[var(--text-muted)] font-mono">
                   AI: {scan.ai_provider}
                 </span>
+                {passedControls.length > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full font-semibold tone-emerald">
+                    {passedControls.length} controls verified
+                  </span>
+                )}
               </div>
 
-              <h2 className="text-xl sm:text-2xl font-display font-extrabold tracking-tight break-all">
+              <h2 className="text-lg sm:text-2xl font-display font-extrabold tracking-tight break-all leading-tight">
                 {scan.scope.target_url}
               </h2>
 
-              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed max-w-3xl">
+              <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-relaxed max-w-3xl">
                 {scan.summary.executive_summary}
               </p>
 
@@ -176,15 +310,15 @@ export function OverviewView({
                 <button
                   type="button"
                   onClick={() => onNavigate('findings')}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 hover:bg-cyan-500/25 cursor-pointer"
+                  className="btn-primary-sentinel px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
                 >
-                  Inspect {scan.summary.total_findings} Findings
+                  Review {uniqueIssueTypes} Unique Checks ({actionableCount} actionable)
                 </button>
                 <button
                   type="button"
                   disabled={isScanning}
                   onClick={() => onLaunchDojo('remediated')}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold tone-emerald hover:brightness-105 cursor-pointer disabled:opacity-50"
                 >
                   Run Remediated Lab &amp; Retest
                 </button>
@@ -192,17 +326,220 @@ export function OverviewView({
                   href={`/api/scans/${encodeURIComponent(scan.scan_id)}/export/html`}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)]"
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
-                  Open Executive HTML Report
+                  Executive HTML Report
+                  <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
                 </a>
               </div>
             </div>
 
-            <div className="flex justify-center">
+            <div className="flex justify-center shrink-0">
               <PostureGauge score={scan.summary.security_score} grade={scan.summary.grade} />
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* KPI Bento Grid — Unique Checks clearly separated from total page instances */}
+      {scan && (
+        <section
+          aria-label="Key Security Metrics"
+          className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"
+        >
+          {[
+            {
+              label: 'Unique Checks',
+              value: uniqueIssueTypes,
+              sub: `${scan.summary.total_findings} total page instances`,
+              icon: ShieldAlert,
+              accent: 'var(--tone-orange-text)',
+            },
+            {
+              label: 'Assets Inspected',
+              value: scan.summary.assets_discovered,
+              sub: `${scan.summary.requests_sent}/${scan.scope.max_requests} req budget`,
+              icon: Globe,
+              accent: 'var(--tone-cyan-text)',
+            },
+            {
+              label: 'ScopeGuard Blocks',
+              value: scan.summary.blocked_out_of_scope,
+              sub: 'Out-of-scope / redirects',
+              icon: ShieldBan,
+              accent: 'var(--tone-rose-text)',
+            },
+            {
+              label: 'Prompt Shield',
+              value: scan.summary.prompt_injections_neutralized,
+              sub: 'Payloads neutralized',
+              icon: Activity,
+              accent: 'var(--tone-indigo-text)',
+            },
+            {
+              label: 'AI Fidelity',
+              value: `${Math.round(scan.summary.ai_grounding_rate * 100)}%`,
+              sub: 'Evidence-cited claims',
+              icon: Sparkles,
+              accent: 'var(--tone-emerald-text)',
+            },
+            {
+              label: 'Reviewed',
+              value: `${scan.findings.filter((f) => f.status !== 'needs_review').length}/${scan.findings.length}`,
+              sub: 'Human sign-off',
+              icon: CheckCircle2,
+              accent: 'var(--accent-cyan)',
+            },
+          ].map((kpi) => {
+            const Icon = kpi.icon
+            return (
+              <div key={kpi.label} className="sentinel-card p-3.5 flex flex-col justify-between gap-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    {kpi.label}
+                  </span>
+                  <Icon className="w-4 h-4 shrink-0" style={{ color: kpi.accent }} aria-hidden="true" />
+                </div>
+                <div className="text-2xl font-display font-extrabold font-mono leading-tight">
+                  {kpi.value}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] truncate">{kpi.sub}</div>
+              </div>
+            )
+          })}
+        </section>
+      )}
+
+      {/* 5-Pillar Security Scorecard */}
+      {scan && pillarScores.length > 0 && (
+        <section aria-labelledby="pillar-scorecard-heading" className="sentinel-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 id="pillar-scorecard-heading" className="text-sm font-bold flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent-cyan)' }} aria-hidden="true" />
+                5-Pillar Security Scorecard
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Calibrated deduplicated scoring — each check deducts once per domain instead of multiplying across pages.
+              </p>
+            </div>
+            <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-full tone-slate">
+              Total: {scan.summary.security_score.toFixed(1)} / 100
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+            {pillarScores.map((pillar) => {
+              const meta = PILLAR_META[pillar.status] || PILLAR_META.good
+              const pct = Math.max(0, Math.min(100, pillar.percentage))
+              const Icon = getPillarIcon(pillar.id)
+              return (
+                <div
+                  key={pillar.id}
+                  className="sentinel-card-elevated p-3.5 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Icon
+                        className="w-4 h-4 shrink-0"
+                        style={{ color: meta.barColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-bold leading-tight truncate">
+                        {pillar.name}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-sm font-extrabold">
+                        {pillar.score.toFixed(pillar.score % 1 === 0 ? 0 : 1)}
+                        <span className="text-xs font-normal text-[var(--text-muted)]">
+                          {' '}/ {pillar.max_score}
+                        </span>
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap ${meta.pillClass}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+
+                    <div
+                      className="pillar-track"
+                      role="progressbar"
+                      aria-valuenow={Math.round(pillar.score * 10) / 10}
+                      aria-valuemin={0}
+                      aria-valuemax={pillar.max_score}
+                      aria-label={`${pillar.name}: ${pillar.score} out of ${pillar.max_score} (${Math.round(pct)}%)`}
+                    >
+                      <div
+                        className="pillar-fill"
+                        style={{ width: `${pct}%`, background: meta.barColor }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Verified Protections (Passed Controls) */}
+      {scan && passedControls.length > 0 && (
+        <section aria-labelledby="passed-controls-heading" className="sentinel-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 id="passed-controls-heading" className="text-sm font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4" style={{ color: 'var(--tone-emerald-text)' }} aria-hidden="true" />
+                Verified Protections (Passed Controls)
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Security defenses confirmed working during this passive assessment.
+              </p>
+            </div>
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full tone-emerald">
+              {passedControls.length} Passed
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {passedControls.map((ctrl) => (
+              <div
+                key={ctrl.control_id}
+                className="rounded-xl p-3 flex items-start gap-2.5 border"
+                style={{
+                  background: 'var(--tone-emerald-bg)',
+                  borderColor: 'var(--tone-emerald-border)',
+                }}
+              >
+                <CheckCircle2
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  style={{ color: 'var(--tone-emerald-text)' }}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--text-primary)] leading-snug">
+                      {ctrl.title}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                    {ctrl.detail}
+                  </p>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <code className="text-[10px] font-mono font-semibold" style={{ color: 'var(--tone-emerald-text)' }}>
+                      {ctrl.control_id}
+                    </code>
+                    <span className="text-[10px] text-[var(--text-muted)]">•</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">{ctrl.pillar}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}
@@ -210,96 +547,32 @@ export function OverviewView({
       {/* Live / Completed Constrained Pipeline Stepper */}
       <PipelineStepper metrics={displayedStages} activeStage={activeStage} running={isScanning} />
 
-      {/* KPI Bento Grid */}
-      {scan && (
-        <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-          {[
-            {
-              label: 'Total Findings',
-              value: scan.summary.total_findings,
-              sub: `${(sevCounts.high || 0) + (sevCounts.critical || 0)} High/Crit`,
-              icon: ShieldAlert,
-              accent: '#f97316',
-            },
-            {
-              label: 'Assets Inspected',
-              value: scan.summary.assets_discovered,
-              sub: `${scan.summary.requests_sent}/${scan.scope.max_requests} req budget`,
-              icon: Globe,
-              accent: '#22d3ee',
-            },
-            {
-              label: 'ScopeGuard Blocks',
-              value: scan.summary.blocked_out_of_scope,
-              sub: 'Out-of-scope / redirects',
-              icon: ShieldBan,
-              accent: '#f43f5e',
-            },
-            {
-              label: 'Prompt Shield',
-              value: scan.summary.prompt_injections_neutralized,
-              sub: 'Payloads neutralized',
-              icon: Activity,
-              accent: '#a855f7',
-            },
-            {
-              label: 'AI Fidelity',
-              value: `${Math.round(scan.summary.ai_grounding_rate * 100)}%`,
-              sub: 'Evidence-cited claims',
-              icon: Sparkles,
-              accent: '#10b981',
-            },
-            {
-              label: 'Reviewed',
-              value: `${scan.findings.filter((f) => f.status !== 'needs_review').length}/${scan.findings.length}`,
-              sub: 'Human sign-off',
-              icon: CheckCircle2,
-              accent: '#38bdf8',
-            },
-          ].map((kpi) => {
-            const Icon = kpi.icon
-            return (
-              <div key={kpi.label} className="sentinel-card p-4 flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                    {kpi.label}
-                  </span>
-                  <Icon className="w-4 h-4" style={{ color: kpi.accent }} aria-hidden="true" />
-                </div>
-                <div className="text-2xl font-display font-extrabold font-mono">{kpi.value}</div>
-                <div className="text-[11px] text-[var(--text-muted)]">{kpi.sub}</div>
-              </div>
-            )
-          })}
-        </section>
-      )}
-
       {/* Charts Row */}
       {scan && (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="sentinel-card p-5">
-            <h3 className="text-sm font-bold mb-1">Severity Distribution</h3>
+            <h3 className="text-sm font-bold mb-1">Severity Distribution (All Instances)</h3>
             <p className="text-xs text-[var(--text-secondary)] mb-4">
-              Deterministic risk tiers (LLM cannot silently elevate or suppress severity).
+              Deterministic risk tiers (AI cannot silently elevate or suppress severity).
             </p>
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={severityChartData} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.14)" />
-                  <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 12 }} />
-                  <YAxis allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.16)" />
+                  <XAxis dataKey="name" tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} />
+                  <YAxis allowDecimals={false} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} />
                   <Tooltip
                     contentStyle={{
-                      background: '#0f172a',
-                      border: '1px solid #1e293b',
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-strong)',
                       borderRadius: '10px',
-                      color: '#f8fafc',
+                      color: 'var(--text-primary)',
                       fontSize: '12px',
                     }}
                   />
                   <Bar dataKey="count" radius={[8, 8, 0, 0]}>
                     {severityChartData.map((entry) => (
-                      <Cell key={entry.name} fill={SEV_COLORS[entry.name] || '#38bdf8'} />
+                      <Cell key={entry.name} fill={SEV_COLORS[entry.name] || '#0ea5e9'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -319,24 +592,24 @@ export function OverviewView({
                   layout="vertical"
                   margin={{ top: 6, right: 16, left: 20, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.14)" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.16)" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} />
                   <YAxis
                     type="category"
                     dataKey="name"
                     width={96}
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
+                    tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
                   />
                   <Tooltip
                     contentStyle={{
-                      background: '#0f172a',
-                      border: '1px solid #1e293b',
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-strong)',
                       borderRadius: '10px',
-                      color: '#f8fafc',
+                      color: 'var(--text-primary)',
                       fontSize: '12px',
                     }}
                   />
-                  <Bar dataKey="count" fill="#22d3ee" radius={[0, 8, 8, 0]} />
+                  <Bar dataKey="count" fill="#0ea5e9" radius={[0, 8, 8, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -344,43 +617,67 @@ export function OverviewView({
         </section>
       )}
 
-      {/* Priority Findings + Scan History */}
+      {/* Priority Unique Findings + Scan History */}
       {scan && (
-        <section className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-6">
+        <section className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-5">
           <div className="sentinel-card p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold">Top Priority Observations</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold">Top Priority Unique Checks</h3>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Deduplicated by check and severity so key risks surface first.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => onNavigate('findings')}
-                className="text-xs font-semibold text-cyan-400 hover:underline cursor-pointer"
+                className="text-xs font-semibold hover:underline cursor-pointer shrink-0"
+                style={{ color: 'var(--tone-cyan-text)' }}
               >
                 View all →
               </button>
             </div>
             <div className="space-y-2">
-              {scan.findings.slice(0, 6).map((f) => (
-                <button
-                  key={f.finding_id}
-                  type="button"
-                  onClick={() => onInspectFinding(f)}
-                  className="w-full text-left sentinel-card-elevated p-3 hover:border-cyan-500/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <SeverityBadge severity={f.severity} />
-                      <code className="text-xs text-cyan-400 font-semibold">{f.check_id}</code>
-                      <span className="text-xs font-semibold truncate">{f.title}</span>
+              {priorityGroups.length === 0 ? (
+                <div className="sentinel-card-elevated p-5 text-center text-xs text-[var(--text-secondary)]">
+                  No findings recorded for this assessment.
+                </div>
+              ) : (
+                priorityGroups.map(({ rep, count }) => (
+                  <button
+                    key={`${rep.check_id}-${rep.severity}`}
+                    type="button"
+                    onClick={() => onInspectFinding(rep)}
+                    className="w-full text-left sentinel-card-elevated sentinel-card-interactive p-3 flex items-center justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <SeverityBadge severity={rep.severity} />
+                        <code
+                          className="text-xs font-semibold"
+                          style={{ color: 'var(--tone-cyan-text)' }}
+                        >
+                          {rep.check_id}
+                        </code>
+                        <span className="text-xs font-semibold truncate">{rep.title}</span>
+                      </div>
+                      <div className="text-[11px] font-mono text-[var(--text-muted)] truncate mt-1">
+                        {rep.asset}
+                      </div>
                     </div>
-                    <div className="text-[11px] font-mono text-[var(--text-muted)] truncate mt-1">
-                      {f.asset}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {count > 1 && (
+                        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full tone-slate">
+                          {count} pages
+                        </span>
+                      )}
+                      <span className="text-xs font-mono text-[var(--text-secondary)]">
+                        {Math.round(rep.confidence * 100)}%
+                      </span>
                     </div>
-                  </div>
-                  <span className="text-xs font-mono text-[var(--text-secondary)] shrink-0">
-                    {Math.round(f.confidence * 100)}%
-                  </span>
-                </button>
-              ))}
+                  </button>
+                ))
+              )}
             </div>
           </div>
 
@@ -395,6 +692,7 @@ export function OverviewView({
                     className="sentinel-card-elevated p-3 flex items-center justify-between gap-2"
                     style={{
                       borderColor: isSelected ? 'var(--accent-cyan)' : undefined,
+                      background: isSelected ? 'var(--tone-cyan-bg)' : undefined,
                     }}
                   >
                     <button
@@ -402,23 +700,26 @@ export function OverviewView({
                       onClick={() => onSelectScan(item.scan_id)}
                       className="text-left min-w-0 flex-1 cursor-pointer"
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-cyan-400">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className="font-mono text-xs font-bold"
+                          style={{ color: 'var(--tone-cyan-text)' }}
+                        >
                           {item.scan_id}
                         </span>
-                        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-700/40">
+                        <span className="text-[11px] font-mono px-1.5 py-0.5 rounded tone-slate">
                           {item.grade} ({item.security_score})
                         </span>
                       </div>
                       <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                        {item.target_url} • {item.total_findings} findings
+                        {item.target_url} • {item.total_findings} instances
                       </div>
                     </button>
                     <button
                       type="button"
                       aria-label={`Delete scan ${item.scan_id}`}
                       onClick={() => onDeleteScan(item.scan_id)}
-                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-500 hover:bg-[var(--tone-rose-bg)] cursor-pointer transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>

@@ -200,7 +200,7 @@ export function App() {
           <div
             role="status"
             aria-live="polite"
-            className="mx-4 sm:mx-6 mt-4 px-4 py-2.5 rounded-xl text-xs font-semibold bg-cyan-500/15 border border-cyan-500/35 text-cyan-300"
+            className="mx-4 sm:mx-6 mt-3 px-4 py-2.5 rounded-xl text-xs font-semibold tone-cyan animate-panel-in"
           >
             {toast}
           </div>
@@ -219,6 +219,7 @@ export function App() {
               onInspectFinding={setInspectedFinding}
               onNavigate={setActiveTab}
               onLaunchDojo={handleLaunchDojo}
+              onLaunchScan={handleLaunchCustomScan}
               onOpenNewScan={() => setLaunchModalOpen(true)}
             />
           )}
@@ -226,6 +227,7 @@ export function App() {
           {activeTab === 'findings' &&
             (selectedScan ? (
               <FindingsTable
+                key={selectedScan.scan_id}
                 findings={selectedScan.findings}
                 onInspect={setInspectedFinding}
               />

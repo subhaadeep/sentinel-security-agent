@@ -1,69 +1,42 @@
 import type { ReviewStatus, Severity } from '../types'
 
-const SEV_STYLES: Record<Severity, { bg: string; text: string; border: string; dot: string }> = {
-  critical: {
-    bg: 'rgba(244, 63, 94, 0.14)',
-    text: '#fb7185',
-    border: 'rgba(244, 63, 94, 0.42)',
-    dot: '#f43f5e',
-  },
-  high: {
-    bg: 'rgba(249, 115, 22, 0.14)',
-    text: '#fb923c',
-    border: 'rgba(249, 115, 22, 0.42)',
-    dot: '#f97316',
-  },
-  medium: {
-    bg: 'rgba(234, 179, 8, 0.14)',
-    text: '#facc15',
-    border: 'rgba(234, 179, 8, 0.42)',
-    dot: '#eab308',
-  },
-  low: {
-    bg: 'rgba(56, 189, 248, 0.14)',
-    text: '#38bdf8',
-    border: 'rgba(56, 189, 248, 0.42)',
-    dot: '#38bdf8',
-  },
-  info: {
-    bg: 'rgba(148, 163, 184, 0.14)',
-    text: '#94a3b8',
-    border: 'rgba(148, 163, 184, 0.35)',
-    dot: '#94a3b8',
-  },
+const SEV_CLASSES: Record<Severity, { cls: string; dot: string }> = {
+  critical: { cls: 'tone-rose', dot: 'var(--tone-rose-text)' },
+  high: { cls: 'tone-orange', dot: 'var(--tone-orange-text)' },
+  medium: { cls: 'tone-amber', dot: 'var(--tone-amber-text)' },
+  low: { cls: 'tone-cyan', dot: 'var(--tone-cyan-text)' },
+  info: { cls: 'tone-slate', dot: 'var(--tone-slate-text)' },
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  const s = SEV_STYLES[severity] || SEV_STYLES.info
+  const s = SEV_CLASSES[severity] || SEV_CLASSES.info
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider"
-      style={{ background: s.bg, color: s.text, border: `1px solid ${s.border}` }}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${s.cls}`}
     >
-      <span className="w-1.5 h-1.5 rounded-full" style={{ background: s.dot }} aria-hidden="true" />
+      <span
+        className="w-1.5 h-1.5 rounded-full shrink-0"
+        style={{ background: s.dot }}
+        aria-hidden="true"
+      />
       {severity}
     </span>
   )
 }
 
-const STATUS_LABELS: Record<ReviewStatus, { label: string; color: string }> = {
-  needs_review: { label: 'Needs Review', color: '#f59e0b' },
-  confirmed: { label: 'Confirmed', color: '#f43f5e' },
-  false_positive: { label: 'False Positive', color: '#64748b' },
-  accepted_risk: { label: 'Accepted Risk', color: '#a855f7' },
-  remediated: { label: 'Remediated', color: '#10b981' },
+const STATUS_LABELS: Record<ReviewStatus, { label: string; cls: string }> = {
+  needs_review: { label: 'Needs Review', cls: 'tone-amber' },
+  confirmed: { label: 'Confirmed', cls: 'tone-rose' },
+  false_positive: { label: 'False Positive', cls: 'tone-slate' },
+  accepted_risk: { label: 'Accepted Risk', cls: 'tone-indigo' },
+  remediated: { label: 'Remediated', cls: 'tone-emerald' },
 }
 
 export function StatusPill({ status }: { status: ReviewStatus }) {
   const cfg = STATUS_LABELS[status] || STATUS_LABELS.needs_review
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
-      style={{
-        background: `${cfg.color}1c`,
-        color: cfg.color,
-        border: `1px solid ${cfg.color}44`,
-      }}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${cfg.cls}`}
     >
       {cfg.label}
     </span>

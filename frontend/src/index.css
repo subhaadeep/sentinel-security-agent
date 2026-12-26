@@ -10,29 +10,63 @@
     color-scheme: light;
   }
 
-  --bg-canvas: light-dark(#f4f7fb, #050914);
-  --bg-sidebar: light-dark(#ffffff, #090f1f);
-  --bg-surface: light-dark(#ffffff, #0d1527);
-  --bg-surface-elevated: light-dark(#f8fafc, #131e36);
-  --bg-surface-hover: light-dark(#eef2f8, #192744);
+  --bg-canvas: light-dark(#f3f6fb, #050914);
+  --bg-sidebar: light-dark(#ffffff, #080e1c);
+  --bg-surface: light-dark(#ffffff, #0c1425);
+  --bg-surface-elevated: light-dark(#f8fafc, #121c33);
+  --bg-surface-hover: light-dark(#eef2f7, #182542);
   --bg-code: light-dark(#0f172a, #030712);
 
   --border-subtle: light-dark(rgba(15, 23, 42, 0.09), rgba(148, 163, 184, 0.14));
-  --border-strong: light-dark(rgba(15, 23, 42, 0.18), rgba(56, 189, 248, 0.28));
+  --border-strong: light-dark(rgba(2, 132, 199, 0.34), rgba(56, 189, 248, 0.3));
 
   --text-primary: light-dark(#0f172a, #f1f5f9);
   --text-secondary: light-dark(#475569, #94a3b8);
-  --text-muted: light-dark(#64748b, #64748b);
+  --text-muted: light-dark(#64748b, #7c8ca3);
 
   --accent-cyan: light-dark(#0284c7, #22d3ee);
+  --accent-cyan-hover: light-dark(#0369a1, #38bdf8);
   --accent-emerald: light-dark(#059669, #10b981);
-  --accent-amber: light-dark(#d97706, #f59e0b);
-  --accent-rose: light-dark(#dc2626, #f43f5e);
-  --accent-indigo: light-dark(#4f46e5, #818cf8);
+  --accent-amber: light-dark(#b45309, #f59e0b);
+  --accent-rose: light-dark(#be123c, #f43f5e);
+  --accent-indigo: light-dark(#4338ca, #818cf8);
+
+  /* WCAG AA semantic tone tokens for both light & dark modes */
+  --tone-cyan-text: light-dark(#0369a1, #67e8f9);
+  --tone-cyan-bg: light-dark(rgba(2, 132, 199, 0.09), rgba(34, 211, 238, 0.13));
+  --tone-cyan-border: light-dark(rgba(2, 132, 199, 0.28), rgba(34, 211, 238, 0.32));
+
+  --tone-emerald-text: light-dark(#047857, #6ee7b7);
+  --tone-emerald-bg: light-dark(rgba(5, 150, 105, 0.09), rgba(16, 185, 129, 0.13));
+  --tone-emerald-border: light-dark(rgba(5, 150, 105, 0.28), rgba(16, 185, 129, 0.32));
+
+  --tone-amber-text: light-dark(#92400e, #fcd34d);
+  --tone-amber-bg: light-dark(rgba(217, 119, 6, 0.1), rgba(245, 158, 11, 0.14));
+  --tone-amber-border: light-dark(rgba(180, 83, 9, 0.28), rgba(245, 158, 11, 0.34));
+
+  --tone-orange-text: light-dark(#c2410c, #fdba74);
+  --tone-orange-bg: light-dark(rgba(234, 88, 12, 0.1), rgba(249, 115, 22, 0.14));
+  --tone-orange-border: light-dark(rgba(194, 65, 12, 0.3), rgba(249, 115, 22, 0.36));
+
+  --tone-rose-text: light-dark(#be123c, #fda4af);
+  --tone-rose-bg: light-dark(rgba(225, 29, 72, 0.09), rgba(244, 63, 94, 0.14));
+  --tone-rose-border: light-dark(rgba(190, 18, 60, 0.28), rgba(244, 63, 94, 0.36));
+
+  --tone-indigo-text: light-dark(#4338ca, #c4b5fd);
+  --tone-indigo-bg: light-dark(rgba(79, 70, 229, 0.09), rgba(129, 140, 248, 0.14));
+  --tone-indigo-border: light-dark(rgba(67, 56, 202, 0.26), rgba(129, 140, 248, 0.34));
+
+  --tone-slate-text: light-dark(#334155, #cbd5e1);
+  --tone-slate-bg: light-dark(rgba(100, 116, 139, 0.1), rgba(148, 163, 184, 0.14));
+  --tone-slate-border: light-dark(rgba(71, 85, 105, 0.24), rgba(148, 163, 184, 0.3));
 
   --shadow-card: light-dark(
-    0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.05),
-    0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px rgba(2, 6, 23, 0.5)
+    0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.04),
+    0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 28px rgba(2, 6, 23, 0.48)
+  );
+  --shadow-hero: light-dark(
+    0 4px 24px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04),
+    0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(2, 6, 23, 0.58)
   );
 }
 
@@ -46,6 +80,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
 }
 
@@ -57,7 +92,7 @@ code, pre, .font-mono {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Tactical glass surface */
+/* Primary surface cards */
 .sentinel-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -69,16 +104,101 @@ code, pre, .font-mono {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.sentinel-card-interactive:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
 }
 
 /* Subtle tactical grid backdrop in hero */
 .cyber-grid-bg {
   background-image:
-    radial-gradient(circle at 18% 20%, rgba(34, 211, 238, 0.14), transparent 45%),
-    radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.14), transparent 45%),
-    linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+    radial-gradient(circle at 12% 16%, light-dark(rgba(2, 132, 199, 0.09), rgba(34, 211, 238, 0.14)), transparent 46%),
+    radial-gradient(circle at 88% 12%, light-dark(rgba(79, 70, 229, 0.08), rgba(99, 102, 241, 0.14)), transparent 44%),
+    linear-gradient(light-dark(rgba(15, 23, 42, 0.035), rgba(148, 163, 184, 0.055)) 1px, transparent 1px),
+    linear-gradient(90deg, light-dark(rgba(15, 23, 42, 0.035), rgba(148, 163, 184, 0.055)) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+}
+
+/* Hero Quick-Scan bar surface */
+.quick-scan-surface {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow-hero);
+}
+
+/* Accessible tone pills */
+.tone-cyan {
+  color: var(--tone-cyan-text);
+  background: var(--tone-cyan-bg);
+  border: 1px solid var(--tone-cyan-border);
+}
+
+.tone-emerald {
+  color: var(--tone-emerald-text);
+  background: var(--tone-emerald-bg);
+  border: 1px solid var(--tone-emerald-border);
+}
+
+.tone-amber {
+  color: var(--tone-amber-text);
+  background: var(--tone-amber-bg);
+  border: 1px solid var(--tone-amber-border);
+}
+
+.tone-orange {
+  color: var(--tone-orange-text);
+  background: var(--tone-orange-bg);
+  border: 1px solid var(--tone-orange-border);
+}
+
+.tone-rose {
+  color: var(--tone-rose-text);
+  background: var(--tone-rose-bg);
+  border: 1px solid var(--tone-rose-border);
+}
+
+.tone-indigo {
+  color: var(--tone-indigo-text);
+  background: var(--tone-indigo-bg);
+  border: 1px solid var(--tone-indigo-border);
+}
+
+.tone-slate {
+  color: var(--tone-slate-text);
+  background: var(--tone-slate-bg);
+  border: 1px solid var(--tone-slate-border);
+}
+
+/* Primary CTA button with accessible contrast */
+.btn-primary-sentinel {
+  background: linear-gradient(135deg, #0284c7 0%, #0891b2 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px light-dark(rgba(2, 132, 199, 0.28), rgba(6, 182, 212, 0.24));
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+
+.btn-primary-sentinel:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-0.5px);
+}
+
+.btn-primary-sentinel:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-primary-sentinel:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.btn-primary-sentinel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Native <dialog> modern best practices */
@@ -121,7 +241,11 @@ dialog.sentinel-dialog::backdrop {
   background: var(--bg-surface-elevated);
   color: var(--text-primary);
   font-size: 14px;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.sentinel-input::placeholder {
+  color: var(--text-muted);
 }
 
 .sentinel-input:focus-visible {
@@ -132,16 +256,16 @@ dialog.sentinel-dialog::backdrop {
 
 .sentinel-input:user-invalid {
   border-color: var(--accent-rose);
-  background: color-mix(in srgb, var(--accent-rose) 8%, var(--bg-surface-elevated));
+  background: color-mix(in srgb, var(--accent-rose) 6%, var(--bg-surface-elevated));
 }
 
 .sentinel-input:user-valid {
-  border-color: color-mix(in srgb, var(--accent-emerald) 65%, var(--border-subtle));
+  border-color: color-mix(in srgb, var(--accent-emerald) 60%, var(--border-subtle));
 }
 
 .field-error-msg {
   display: none;
-  color: var(--accent-rose);
+  color: var(--tone-rose-text);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -150,21 +274,51 @@ dialog.sentinel-dialog::backdrop {
   display: block;
 }
 
+/* Clean custom disclosure panel */
+details.sentinel-details > summary {
+  list-style: none;
+}
+details.sentinel-details > summary::-webkit-details-marker {
+  display: none;
+}
+details.sentinel-details[open] .details-chevron {
+  transform: rotate(180deg);
+}
+.details-chevron {
+  transition: transform 180ms ease;
+}
+
+/* Progress track */
+.pillar-track {
+  height: 8px;
+  border-radius: 9999px;
+  background: light-dark(rgba(15, 23, 42, 0.08), rgba(148, 163, 184, 0.14));
+  overflow: hidden;
+}
+
+.pillar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 550ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Sortable accessible table */
 .sentinel-table {
   width: 100%;
   border-collapse: collapse;
-  min-inline-size: 720px;
+  min-inline-size: 760px;
 }
 
 .sentinel-table th {
   text-align: left;
   font-size: 11px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.055em;
   color: var(--text-secondary);
+  background: var(--bg-surface-elevated);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 12px 14px;
+  padding: 11px 14px;
   white-space: nowrap;
 }
 
@@ -199,7 +353,7 @@ dialog.sentinel-dialog::backdrop {
 }
 
 .sentinel-table td {
-  padding: 13px 14px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
   vertical-align: middle;
@@ -211,6 +365,19 @@ dialog.sentinel-dialog::backdrop {
 
 .sentinel-table tbody tr:hover {
   background: var(--bg-surface-hover);
+}
+
+.sentinel-table tbody tr.nested-group-row:hover {
+  background: var(--bg-surface-elevated);
+}
+
+/* Focus visibility everywhere */
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -234,9 +401,40 @@ dialog.sentinel-dialog::backdrop {
   animation: pulse-ring 2.2s ease-in-out infinite;
 }
 
+/* Smooth tab/card reveal */
+@keyframes fade-slide-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-panel-in {
+  animation: fade-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Scrollbar polish */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: light-dark(rgba(100, 116, 139, 0.28), rgba(148, 163, 184, 0.22));
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: light-dark(rgba(100, 116, 139, 0.48), rgba(148, 163, 184, 0.38));
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pulse-dot, * {
+  .pulse-dot,
+  .animate-panel-in,
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
 }
