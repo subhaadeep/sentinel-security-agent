@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
+import logging
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,6 +37,41 @@ from sentinel.storage import DatabaseManager, ScanRepository, test_database_conn
 from sentinel.triage import PromptGuard
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+logger = logging.getLogger("sentinel.api")
+
+
+def _build_dojo_scope(
+    mode: str,
+    *,
+    operator: str,
+    approver: str,
+    authorization_reference: str,
+) -> ScopeConfig:
+    label = "VULNERABLE" if mode == "vulnerable" else "REMEDIATED"
+    return ScopeConfig(
+        target_url="http://127.0.0.1:8099/",
+        allowed_domains=["127.0.0.1"],
+        excluded_paths=["/logout", "/delete"],
+        allow_subdomains=False,
+        allow_localhost=True,
+        profile="lab_controlled",
+        max_pages=25,
+        max_depth=2,
+        max_requests=80,
+        rate_limit_rps=80.0,
+        timeout_seconds=4.0,
+        max_response_bytes=524_288,
+        follow_redirects=True,
+        max_redirects=5,
+        check_dns_posture=False,
+        check_well_known=True,
+        written_authorization_confirmed=True,
+        engagement_id=f"SENTINEL-DOJO-{label}",
+        operator=operator,
+        approver=approver,
+        authorization_reference=authorization_reference,
+        enable_ai_triage=True,
+    )
 
 
 class ReviewUpdateRequest(BaseModel):
@@ -66,16 +104,71 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # In-memory registry of active scan SSE event queues
     scan_streams: dict[str, list[asyncio.Queue]] = {}
     scan_history_events: dict[str, list[dict[str, Any]]] = {}
+    auto_seed_state = {"auto_seeded": False}
+
+    async def _seed_demo_scans_if_empty() -> None:
+        """Auto-seed Baseline + Remediated Dojo demo scans on cold start when DB is empty."""
+        try:
+            if repo.list_scans(limit=1):
+                return
+
+            vuln_pipe = SentinelPipeline(
+                settings=settings,
+                transport=httpx.ASGITransport(app=create_dojo_app("vulnerable")),
+            )
+            vuln_scan = await vuln_pipe.run(
+                _build_dojo_scope(
+                    "vulnerable",
+                    operator="Sentinel Auto-Seed",
+                    approver="Built-in Controlled Lab (Sentinel Dojo)",
+                    authorization_reference="Auto-seeded demo baseline (vulnerable mode)",
+                ),
+                scan_id="DOJO-BASELINE-VULN",
+            )
+            repo.save_scan(vuln_scan)
+
+            rem_pipe = SentinelPipeline(
+                settings=settings,
+                transport=httpx.ASGITransport(app=create_dojo_app("remediated")),
+            )
+            rem_scan = await rem_pipe.run(
+                _build_dojo_scope(
+                    "remediated",
+                    operator="Sentinel Auto-Seed",
+                    approver="Built-in Controlled Lab (Sentinel Dojo)",
+                    authorization_reference="Auto-seeded demo retest (remediated mode)",
+                ),
+                scan_id="DOJO-RETEST-FIXED",
+            )
+            repo.save_scan(rem_scan)
+
+            if repo.get_latest_evaluation() is None:
+                eval_res = await run_full_evaluation()
+                repo.save_evaluation(eval_res["eval_id"], eval_res)
+
+            auto_seed_state["auto_seeded"] = True
+            logger.info("Auto-seeded demo scans (DOJO-BASELINE-VULN, DOJO-RETEST-FIXED) and evaluation.")
+        except Exception as exc:
+            logger.warning("Auto-seeding demo scans skipped due to startup error: %s", exc)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await _seed_demo_scans_if_empty()
+        yield
 
     app = FastAPI(
         title="Sentinel — AI-Powered Website Security Assessment Agent",
         version=__version__,
         description="Constrained, evidence-driven web security assessment platform with ScopeGuard, Prompt-Injection Shield, and grounded AI triage.",
+        lifespan=lifespan,
     )
 
+    cors_origins = settings.parse_cors_origins()
+    allow_all_origins = cors_origins == ["*"]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8080", "http://localhost:8080"],
+        allow_origins=cors_origins,
+        allow_credentials=not allow_all_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -114,6 +207,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "status": "ok",
             "version": __version__,
             "timestamp": datetime.now(UTC).isoformat(),
+            "hosted_port": settings.port,
+            "auto_seeded": auto_seed_state["auto_seeded"],
             "database": db.health(),
             "ai": {
                 "active_provider": provider,
@@ -156,6 +251,45 @@ def create_app(database_url: str | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=f"Scan '{scan_id}' not found.")
         return {"deleted": True, "scan_id": scan_id}
 
+    @app.post("/api/scans/{scan_id}/rescore")
+    async def rescore_scan(scan_id: str):
+        """Recompute a stored scan's summary scorecard using the active rubric."""
+        scan = repo.get_scan(scan_id)
+        if not scan:
+            raise HTTPException(status_code=404, detail=f"Scan '{scan_id}' not found.")
+
+        from sentinel.checks.normalizer import compute_scan_summary
+        from sentinel.triage import TriageEngine
+
+        kwargs: dict[str, Any] = {
+            "requests_sent": scan.summary.requests_sent,
+            "blocked_out_of_scope": scan.summary.blocked_out_of_scope,
+            "prompt_injections": scan.prompt_injections,
+            "executive_summary": scan.summary.executive_summary,
+        }
+        sig_params = inspect.signature(compute_scan_summary).parameters
+        accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+        optional_context = {
+            "tls_info": scan.tls_info,
+            "dns_posture": scan.dns_posture,
+            "redirect_graph": scan.redirect_graph,
+        }
+        for key, value in optional_context.items():
+            if accepts_var_kw or key in sig_params:
+                kwargs[key] = value
+
+        scan.summary = compute_scan_summary(scan.findings, scan.assets, **kwargs)
+        try:
+            triage = TriageEngine(settings=settings)
+            scan.summary.executive_summary = triage.synthesize_executive_summary(
+                scan.scope.target_url, scan.findings, scan.summary
+            )
+        except Exception:
+            pass
+
+        repo.save_scan(scan)
+        return scan.model_dump(mode="json")
+
     @app.post("/api/scans")
     async def start_scan(scope: ScopeConfig, wait: bool = Query(default=False)):
         if not scope.written_authorization_confirmed:
@@ -190,30 +324,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
         dojo = create_dojo_app(req.mode)
         transport = httpx.ASGITransport(app=dojo)
         label = "Vulnerable" if req.mode == "vulnerable" else "Remediated"
-        scope = ScopeConfig(
-            target_url="http://127.0.0.1:8099/",
-            allowed_domains=["127.0.0.1"],
-            excluded_paths=["/logout", "/delete"],
-            allow_subdomains=False,
-            allow_localhost=True,
-            profile="lab_controlled",
-            max_pages=25,
-            max_depth=2,
-            max_requests=80,
-            rate_limit_rps=80.0,
-            timeout_seconds=4.0,
-            max_response_bytes=524_288,
-            follow_redirects=True,
-            max_redirects=5,
-            check_dns_posture=False,
-            check_well_known=True,
-            written_authorization_confirmed=True,
-            engagement_id=f"SENTINEL-DOJO-{label.upper()}",
+        scope = _build_dojo_scope(
+            req.mode,
             operator=req.operator,
             approver="Built-in Controlled Lab (Sentinel Dojo)",
             authorization_reference=f"Local synthetic test target ({label} mode)",
-            enable_ai_triage=req.enable_ai_triage,
         )
+        scope.enable_ai_triage = req.enable_ai_triage
         scan_id = f"DOJO-{req.mode[:4].upper()}-{datetime.now(UTC).strftime('%H%M%S')}"
         if wait:
             pipeline = SentinelPipeline(settings=settings, transport=transport)

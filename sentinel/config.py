@@ -2,17 +2,47 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = PROJECT_ROOT / "config"
 DEFAULT_DATA_DIR = PROJECT_ROOT / "sentinel_data"
+FALLBACK_SQLITE_URL = "sqlite:////tmp/sentinel.db"
+
+
+def _default_port() -> int:
+    """Honor hosting platform PORT env var when SENTINEL_PORT is unset."""
+    raw = os.getenv("PORT", "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if 1 <= parsed <= 65535:
+                return parsed
+        except ValueError:
+            pass
+    return 8080
+
+
+def _default_database_url() -> str:
+    """Use project sentinel_data/ SQLite when writable, otherwise fall back to /tmp/sentinel.db."""
+    try:
+        DEFAULT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+        db_file = DEFAULT_DATA_DIR / "sentinel.db"
+        if db_file.exists() and not os.access(db_file, os.W_OK):
+            return FALLBACK_SQLITE_URL
+        probe = DEFAULT_DATA_DIR / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return f"sqlite:///{db_file.as_posix()}"
+    except OSError:
+        return FALLBACK_SQLITE_URL
 
 
 class Settings(BaseSettings):
@@ -24,9 +54,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Storage (SQLite default; PostgreSQL/MySQL/Altare via SENTINEL_DATABASE_URL)
+    # Storage (SQLite default with /tmp fallback; PostgreSQL/MySQL/Altare via SENTINEL_DATABASE_URL)
     database_url: str = Field(
-        default=f"sqlite:///{(DEFAULT_DATA_DIR / 'sentinel.db').as_posix()}",
+        default_factory=_default_database_url,
         alias="SENTINEL_DATABASE_URL",
     )
 
@@ -38,10 +68,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
     ollama_base_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_BASE_URL")
 
-    # Server
+    # Server & CORS (honors PORT env var for Render, HF Spaces, Railway, Koyeb, Altare)
     host: str = Field(default="127.0.0.1", alias="SENTINEL_HOST")
-    port: int = Field(default=8080, alias="SENTINEL_PORT")
+    port: int = Field(default_factory=_default_port, alias="SENTINEL_PORT")
     dojo_port: int = Field(default=8099, alias="SENTINEL_DOJO_PORT")
+    cors_origins: str = Field(default="*", alias="SENTINEL_CORS_ORIGINS")
 
     # Safety defaults
     default_user_agent: str = Field(
@@ -51,6 +82,28 @@ class Settings(BaseSettings):
     max_response_bytes: int = Field(default=2_097_152, alias="SENTINEL_MAX_RESPONSE_BYTES")
     default_timeout_seconds: float = Field(default=8.0, alias="SENTINEL_DEFAULT_TIMEOUT_SECONDS")
     enable_zap_execution: bool = Field(default=False, alias="SENTINEL_ENABLE_ZAP_EXECUTION")
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _fallback_empty_database_url(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return _default_database_url()
+        return value
+
+    @field_validator("port", mode="before")
+    @classmethod
+    def _fallback_empty_port(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return _default_port()
+        return value
+
+    def parse_cors_origins(self) -> list[str]:
+        """Parse SENTINEL_CORS_ORIGINS into a normalized origin list for CORSMiddleware."""
+        raw = (self.cors_origins or "").strip()
+        if not raw or raw == "*":
+            return ["*"]
+        origins = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+        return origins or ["*"]
 
     def resolve_active_llm_provider(self) -> tuple[str, str]:
         """Return (provider_name, model_name) without leaking secrets."""
@@ -80,7 +133,11 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return cached runtime settings."""
-    DEFAULT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        DEFAULT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # Read-only or serverless filesystem; database_url falls back to /tmp/sentinel.db.
+        pass
     return Settings()
 
 

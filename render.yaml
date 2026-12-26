@@ -1,0 +1,29 @@
+# Render 1-Click Free Docker Blueprint for Sentinel
+# Deploy URL: https://render.com/deploy?repo=https://github.com/subhaadeep/sentinel-security-agent
+services:
+  - type: web
+    name: sentinel-security-agent
+    runtime: docker
+    plan: free
+    region: oregon
+    autoDeploy: true
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: SENTINEL_HOST
+        value: "0.0.0.0"
+      - key: SENTINEL_LLM_PROVIDER
+        value: auto
+      - key: SENTINEL_CORS_ORIGINS
+        value: "*"
+      # Optional: paste a PostgreSQL SQLAlchemy URL (e.g., Altare.gg / Neon / Supabase) for persistent storage.
+      # If left empty, Sentinel automatically falls back to SQLite (writable sentinel_data/ or /tmp/sentinel.db).
+      - key: SENTINEL_DATABASE_URL
+        sync: false
+      # Optional: add an AI provider key; otherwise Sentinel uses its zero-key deterministic baseline.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

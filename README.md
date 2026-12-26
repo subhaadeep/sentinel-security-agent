@@ -8,6 +8,9 @@
 [![Streamlit Companion](https://img.shields.io/badge/Companion-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![OWASP Top 10:2025](https://img.shields.io/badge/Standards-OWASP%202025%20%7C%20ISO%2027001%20%7C%20NIST%20CSF%202.0-10B981)](#multi-framework-compliance-mapping)
 [![Tests](https://img.shields.io/badge/Pytest-23%2F23%20Passing-22C55E)](#quantitative-evaluation-measured-results)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/subhaadeep/sentinel-security-agent)
+
+> **Free Cloud Deployment:** Launch in 1 click on **Render (Free Docker Blueprint)** above, or see [`docs/FREE_HOSTING_GUIDE.md`](docs/FREE_HOSTING_GUIDE.md) for **Hugging Face Spaces (16 GB RAM free)**, **Vercel Serverless + PostgreSQL**, and **Altare.gg Docker Compose**. Freshly hosted instances automatically seed Sentinel Dojo demo scans on cold start so the dashboard never opens blank.
 
 **Sentinel** is an authorized, non-destructive, evidence-driven website security assessment agent developed as a B.Tech CSE internship project (Sikkim Manipal University, in the context of **Nyutron Labs Private Limited**). Rather than granting an LLM unrestricted network or shell access, Sentinel enforces a **constrained 9-stage state machine** combining strict scope controls, deterministic web security checks, indirect prompt-injection defense, evidence-grounded AI triage, human-in-the-loop review, and client-ready compliance reporting.
 
@@ -39,6 +42,11 @@
 
 ## Key Capabilities & Extra Features
 
+- **Effortless Command Center UX (Hero Quick-Scan Bar & Grouped Findings):**
+  - **Hero Quick-Scan Bar** right at the top of the overview with a single URL input (auto-prepends `https://`), 1-click scan mode pills (`Quick Passive`, `Standard`, `ISO/NIST`, `Demo Lab`), inline written-authorization confirmation, and collapsible advanced scope controls.
+  - **5-Pillar Calibrated Scorecard** powered by an updated calibrated rubric covering Transport & TLS, Defense Headers, Cookies & Sessions, App/CORS/Content, and Trust & DNS — alongside a green **Verified Protections** panel showing passed controls.
+  - **Grouped Findings View** that collapses repetitive per-page findings by check (`N pages affected`), with a 1-click toggle to flat **All Instances** and clean **Actionable Issues** vs. **Informational Hints** tabs.
+  - **On-Demand Rescore & Cold-Start Auto-Seeding:** `POST /api/scans/{scan_id}/rescore` recomputes any stored scan's summary scorecard against the active rubric, and empty deployments auto-seed `DOJO-BASELINE-VULN` and `DOJO-RETEST-FIXED` on startup.
 - **Strict ScopeGuard & Authorization Gate (`sentinel/discovery/scope_guard.py`):**
   - Mandatory `written_authorization_confirmed` gate recording `engagement_id`, `operator`, `approver`, and `authorization_reference` into an immutable audit log.
   - Exact domain allowlist, optional subdomain opt-in, excluded paths (`/logout`, `/admin`, `/delete`), non-HTTP scheme blocking (`javascript:`, `file:`, `ftp:`), unconditional SSRF & cloud-metadata IP blocking (`169.254.169.254`, RFC1918 `10.0.0.0/8`, `192.168.0.0/16`, `172.16.0.0/12`), manual per-hop redirect validation, streaming response byte caps, hard `asyncio.timeout`, and rate/request budgets.
@@ -160,12 +168,14 @@ All 4 **Mandatory Safety Demonstrations** (out-of-scope redirect blocked, prompt
 
 ---
 
-## Database & Altare.gg Free-Tier Deployment
+## Free Cloud Hosting, Database & Altare.gg Deployment
 
-Sentinel uses SQLAlchemy 2.0 so you can switch seamlessly between local SQLite and a cloud PostgreSQL/MySQL instance hosted on **Altare.gg Free Tier** (`https://altare.gg/en/pricing`).
+Sentinel is cloud-ready out of the box (honors `PORT`, configurable `SENTINEL_CORS_ORIGINS`, automatic read-only fallback to `sqlite:////tmp/sentinel.db`, and cold-start demo seeding):
 
-- Docker + Altare free-tier compose blueprint: [`deploy/altare/docker-compose.altare.yml`](deploy/altare/docker-compose.altare.yml)
-- Step-by-step Altare.gg deployment & DB setup guide: [`docs/ALTARE_DEPLOYMENT.md`](docs/ALTARE_DEPLOYMENT.md)
+- **1-Click Deploy to Render (Free Docker Blueprint):** [`render.yaml`](render.yaml) — [Deploy now](https://render.com/deploy?repo=https://github.com/subhaadeep/sentinel-security-agent)
+- **Full Free Hosting Guide** (Render, Hugging Face Spaces 16 GB RAM, Vercel Serverless + Postgres, Altare.gg): [`docs/FREE_HOSTING_GUIDE.md`](docs/FREE_HOSTING_GUIDE.md)
+- **Vercel Serverless ASGI Entrypoint:** [`vercel.json`](vercel.json) & [`api/index.py`](api/index.py)
+- **Altare.gg Free-Tier Docker Compose:** [`deploy/altare/docker-compose.altare.yml`](deploy/altare/docker-compose.altare.yml) & [`docs/ALTARE_DEPLOYMENT.md`](docs/ALTARE_DEPLOYMENT.md)
 
 ---
 
