@@ -7,7 +7,38 @@ from urllib.parse import urlparse
 from sentinel.checks.registry import get_compliance_mapping
 from sentinel.models import AssetRecord, Finding, FindingSource, Severity
 
-SESSION_COOKIE_HINTS = ("session", "sess", "sid", "token", "auth", "jwt", "csrf", "xsrf", "login")
+SESSION_COOKIE_HINTS = ("session-id", "session_id", "session", "sess", "sid", "token", "auth", "jwt", "csrf", "xsrf", "login")
+NON_AUTH_COOKIE_NAMES = frozenset({
+    "session-id-time",
+    "i18n-prefs",
+    "lc-acbin",
+    "ubid-acbin",
+    "skin",
+})
+NON_AUTH_COOKIE_TOKENS = (
+    "i18n",
+    "prefs",
+    "pref",
+    "lang",
+    "locale",
+    "theme",
+    "currency",
+    "consent",
+    "lc-acbin",
+    "ubid-acbin",
+)
+NON_AUTH_SUFFIXES = (
+    "-time",
+    "_time",
+    "-prefs",
+    "_prefs",
+    "-pref",
+    "_pref",
+    "-info",
+    "_info",
+    "-ts",
+    "_ts",
+)
 
 
 def parse_set_cookie(raw_header: str) -> dict:
@@ -39,9 +70,22 @@ def parse_set_cookie(raw_header: str) -> dict:
     }
 
 
+def _classify_cookie(cookie_name: str) -> str:
+    """Classify a cookie as 'non_auth', 'session_auth', or 'general'."""
+    low = cookie_name.lower().strip()
+    if (
+        low in NON_AUTH_COOKIE_NAMES
+        or low.endswith(NON_AUTH_SUFFIXES)
+        or any(tok in low for tok in NON_AUTH_COOKIE_TOKENS)
+    ):
+        return "non_auth"
+    if any(hint in low for hint in SESSION_COOKIE_HINTS):
+        return "session_auth"
+    return "general"
+
+
 def _is_session_like(cookie_name: str) -> bool:
-    low = cookie_name.lower()
-    return any(hint in low for hint in SESSION_COOKIE_HINTS)
+    return _classify_cookie(cookie_name) == "session_auth"
 
 
 def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
@@ -60,11 +104,18 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
                 continue
             flags = parsed["flags"]
             attrs = parsed["attrs"]
-            session_like = _is_session_like(name)
+            cookie_class = _classify_cookie(name)
+            session_like = cookie_class == "session_auth"
+            non_auth = cookie_class == "non_auth"
             samesite = attrs.get("samesite", "").lower()
 
             # 1. Missing HttpOnly
             if "httponly" not in flags:
+                httponly_sev = (
+                    Severity.MEDIUM
+                    if session_like
+                    else (Severity.INFO if non_auth else Severity.LOW)
+                )
                 findings.append(
                     Finding(
                         finding_id="TMP",
@@ -72,16 +123,21 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
                         check_id="COOKIE-001",
                         title=f"Cookie '{name}' missing HttpOnly attribute",
                         category="cookies",
-                        severity=Severity.MEDIUM if session_like else Severity.LOW,
-                        confidence=0.97 if session_like else 0.85,
+                        severity=httponly_sev,
+                        confidence=0.97 if session_like else (0.75 if non_auth else 0.85),
                         evidence={
                             "cookie_name": name,
+                            "cookie_class": cookie_class,
                             "session_like": session_like,
                             "httponly": False,
                             "set_cookie_redacted": parsed["redacted"],
                         },
                         raw_evidence={"set_cookie_redacted": parsed["redacted"]},
-                        impact="Client-side JavaScript can read this cookie via document.cookie, increasing session hijacking impact if XSS occurs.",
+                        impact=(
+                            "Client-side JavaScript can read this cookie via document.cookie, increasing session hijacking impact if XSS occurs."
+                            if session_like
+                            else "Client-side JavaScript can read this cookie via document.cookie; for non-authentication preference/locale cookies this is typically low impact."
+                        ),
                         recommendation=f"Add the 'HttpOnly' attribute to cookie '{name}' unless client-side script access is explicitly required.",
                         source=FindingSource.DETERMINISTIC_CHECK,
                         compliance=get_compliance_mapping("COOKIE-001"),
@@ -90,6 +146,11 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
 
             # 2. Missing Secure
             if "secure" not in flags:
+                secure_sev = (
+                    Severity.MEDIUM
+                    if session_like
+                    else (Severity.INFO if (non_auth and is_https) else Severity.LOW)
+                )
                 findings.append(
                     Finding(
                         finding_id="TMP",
@@ -97,10 +158,11 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
                         check_id="COOKIE-002",
                         title=f"Cookie '{name}' missing Secure attribute",
                         category="cookies",
-                        severity=Severity.MEDIUM if (session_like or not is_https) else Severity.LOW,
-                        confidence=0.97,
+                        severity=secure_sev,
+                        confidence=0.97 if session_like else (0.80 if non_auth else 0.90),
                         evidence={
                             "cookie_name": name,
+                            "cookie_class": cookie_class,
                             "session_like": session_like,
                             "secure": False,
                             "origin_https": is_https,
@@ -123,10 +185,11 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
                         check_id="COOKIE-003",
                         title=f"Cookie '{name}' missing explicit SameSite attribute",
                         category="cookies",
-                        severity=Severity.LOW,
-                        confidence=0.95,
+                        severity=Severity.INFO if non_auth else Severity.LOW,
+                        confidence=0.95 if not non_auth else 0.80,
                         evidence={
                             "cookie_name": name,
+                            "cookie_class": cookie_class,
                             "samesite": None,
                             "set_cookie_redacted": parsed["redacted"],
                         },
@@ -149,6 +212,7 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
                         confidence=0.98,
                         evidence={
                             "cookie_name": name,
+                            "cookie_class": cookie_class,
                             "samesite": "None",
                             "secure": False,
                             "set_cookie_redacted": parsed["redacted"],

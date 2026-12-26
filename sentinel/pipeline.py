@@ -256,6 +256,9 @@ class SentinelPipeline:
                 requests_sent=guard.requests_made,
                 blocked_out_of_scope=len(guard.blocked_records),
                 prompt_injections=scan.prompt_injections,
+                tls_info=scan.tls_info,
+                dns_posture=scan.dns_posture,
+                redirect_graph=scan.redirect_graph,
             )
             prelim_summary.executive_summary = self.triage_engine.synthesize_executive_summary(
                 scope.target_url, scan.findings, prelim_summary

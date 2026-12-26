@@ -89,24 +89,43 @@ def run_header_checks(assets: list[AssetRecord]) -> list[Finding]:
             else:
                 weaknesses = analyze_csp_weaknesses(csp_directives)
                 if weaknesses:
-                    high_risk = any("'unsafe-inline'" in w or "wildcard" in w or "'unsafe-eval'" in w for w in weaknesses)
+                    high_risk = any(
+                        "'unsafe-inline'" in w
+                        or "wildcard" in w
+                        or "'unsafe-eval'" in w
+                        or "'data:'" in w
+                        for w in weaknesses
+                    )
                     findings.append(
                         Finding(
                             finding_id="TMP",
                             asset=asset.final_url,
                             check_id="WEB-HEADER-002",
-                            title="Weak Content-Security-Policy directives detected",
+                            title=(
+                                "Weak Content-Security-Policy directives detected"
+                                if high_risk
+                                else "Content-Security-Policy hardening note (missing base-uri/object-src)"
+                            ),
                             category="headers",
-                            severity=Severity.MEDIUM if high_risk else Severity.LOW,
-                            confidence=0.95,
+                            severity=Severity.MEDIUM if high_risk else Severity.INFO,
+                            confidence=0.95 if high_risk else 0.90,
                             evidence={
                                 "header": "Content-Security-Policy",
                                 "observed_value": csp_raw[:500],
                                 "weaknesses": weaknesses,
+                                "minor_hardening_only": not high_risk,
                             },
                             raw_evidence={"csp": csp_raw, "parsed_directives": csp_directives},
-                            impact="Permissive CSP directives such as 'unsafe-inline', 'unsafe-eval', or wildcards reduce XSS mitigation effectiveness.",
-                            recommendation="Replace 'unsafe-inline'/'unsafe-eval' with cryptographic nonces or hashes, set object-src 'none', and restrict base-uri.",
+                            impact=(
+                                "Permissive CSP directives such as 'unsafe-inline', 'unsafe-eval', or wildcards reduce XSS mitigation effectiveness."
+                                if high_risk
+                                else "The site enforces a CSP policy, though restricting object-src and base-uri provides incremental defense-in-depth hardening."
+                            ),
+                            recommendation=(
+                                "Replace 'unsafe-inline'/'unsafe-eval' with cryptographic nonces or hashes, set object-src 'none', and restrict base-uri."
+                                if high_risk
+                                else "Add \"object-src 'none'\" and \"base-uri 'self'\" (or 'none') to complete CSP hardening."
+                            ),
                             source=FindingSource.DETERMINISTIC_CHECK,
                             compliance=get_compliance_mapping("WEB-HEADER-002"),
                         )

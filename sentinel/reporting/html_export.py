@@ -27,7 +27,54 @@ def export_html_report(scan: ScanRun) -> str:
     grade = scan.summary.grade
     ring_dash = round(2 * 3.14159 * 54, 2)
     ring_offset = round(ring_dash * (1 - score / 100.0), 2)
-    score_color = "#10b981" if score >= 80 else ("#eab308" if score >= 60 else "#ef4444")
+    score_color = "#10b981" if score >= 74 else ("#eab308" if score >= 60 else "#ef4444")
+
+    pillar_status_colors = {
+        "strong": "#10b981",
+        "good": "#06b6d4",
+        "needs_attention": "#eab308",
+        "critical": "#ef4444",
+    }
+    pillar_cards = []
+    for p in scan.summary.pillar_scores:
+        p_color = pillar_status_colors.get(p.status, "#94a3b8")
+        p_label = p.status.replace("_", " ").title()
+        pillar_cards.append(
+            f"""
+            <div class="pillar-card">
+              <div class="pillar-head">
+                <strong>{_e(p.name)}</strong>
+                <span class="sev-pill" style="background:{p_color}22;color:{p_color};border:1px solid {p_color}55;margin-right:0">{_e(p_label)}</span>
+              </div>
+              <div class="pillar-score">{p.score} <span class="muted">/ {p.max_score} ({p.percentage:.0f}%)</span></div>
+              <div class="pillar-bar"><div class="pillar-fill" style="width:{min(100.0, max(0.0, p.percentage)):.1f}%;background:{p_color}"></div></div>
+            </div>
+            """
+        )
+    pillars_html = (
+        f'<section class="panel"><h2>5-Pillar Passive Security Scorecard</h2><div class="pillar-grid">{"".join(pillar_cards)}</div></section>'
+        if pillar_cards
+        else ""
+    )
+
+    passed_items = []
+    for c in scan.summary.passed_controls:
+        passed_items.append(
+            f"""
+            <div class="passed-item">
+              <span class="passed-icon">&#10003;</span>
+              <div>
+                <strong>{_e(c.title)}</strong> <span class="chip">{_e(c.pillar.replace('_', ' '))}</span>
+                <div class="tiny">{_e(c.detail)}</div>
+              </div>
+            </div>
+            """
+        )
+    passed_html = (
+        f'<section class="panel"><h2>Verified Protections ({len(passed_items)})</h2><div class="passed-grid">{"".join(passed_items)}</div></section>'
+        if passed_items
+        else ""
+    )
 
     owasp_rows = ""
     for cat, count in sorted(
@@ -208,6 +255,15 @@ def export_html_report(scan: ScanRun) -> str:
     table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
     td, th {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }}
     .disclaimer {{ font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 14px; margin-top: 24px; }}
+    .pillar-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; }}
+    .pillar-card {{ background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }}
+    .pillar-head {{ display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; }}
+    .pillar-score {{ font-size: 20px; font-weight: 700; margin-bottom: 8px; }}
+    .pillar-bar {{ width: 100%; height: 7px; border-radius: 999px; background: var(--border); overflow: hidden; }}
+    .pillar-fill {{ height: 100%; border-radius: 999px; }}
+    .passed-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }}
+    .passed-item {{ display: flex; gap: 10px; align-items: flex-start; background: var(--surface-2); border: 1px solid #10b98144; border-radius: 10px; padding: 10px 12px; }}
+    .passed-icon {{ color: #10b981; font-weight: 800; font-size: 15px; line-height: 1.4; }}
     @media print {{ body {{ padding: 0; }} .filter-bar {{ display: none; }} details {{ display: block; }} }}
   </style>
 </head>
@@ -235,13 +291,17 @@ def export_html_report(scan: ScanRun) -> str:
     </section>
 
     <section class="kpis">
-      <div class="kpi"><div class="label">Total Findings</div><div class="val">{scan.summary.total_findings}</div></div>
+      <div class="kpi"><div class="label">Unique Issue Types</div><div class="val">{scan.summary.unique_issue_types}</div></div>
+      <div class="kpi"><div class="label">Total Instances</div><div class="val">{scan.summary.total_findings}</div></div>
       <div class="kpi"><div class="label">Critical / High</div><div class="val" style="color:#f97316">{sev.get('critical', 0) + sev.get('high', 0)}</div></div>
       <div class="kpi"><div class="label">Medium / Low</div><div class="val" style="color:#eab308">{sev.get('medium', 0)} / {sev.get('low', 0)}</div></div>
       <div class="kpi"><div class="label">Assets Inspected</div><div class="val">{scan.summary.assets_discovered}</div></div>
       <div class="kpi"><div class="label">Out-of-Scope Blocked</div><div class="val" style="color:#06b6d4">{scan.summary.blocked_out_of_scope}</div></div>
       <div class="kpi"><div class="label">AI Evidence Fidelity</div><div class="val" style="color:#10b981">{scan.summary.ai_grounding_rate * 100:.0f}%</div></div>
     </section>
+
+    {pillars_html}
+    {passed_html}
 
     <section class="grid-2">
       <div class="panel">

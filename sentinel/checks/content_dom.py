@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from urllib.parse import urljoin, urlparse
 
@@ -19,6 +20,83 @@ SECRET_COMMENT_PATTERNS = [
 
 CSRF_FIELD_HINTS = ("csrf", "xsrf", "_token", "authenticity_token", "nonce", "__requestverificationtoken")
 SENSITIVE_ROBOTS_PATHS = ("/admin", "/backup", "/.env", "/internal", "/debug", "/private", "/secret", "/config", "/staging", "/db")
+_MULTIPART_TLDS = frozenset({"co", "com", "net", "org", "ac", "gov", "edu", "ne", "or"})
+_GENERIC_BRAND_TOKENS = frozenset({
+    "cdn",
+    "static",
+    "assets",
+    "asset",
+    "img",
+    "images",
+    "image",
+    "media",
+    "app",
+    "api",
+    "web",
+    "site",
+    "shop",
+    "store",
+    "test",
+    "example",
+    "demo",
+    "cloud",
+    "localhost",
+    "local",
+    "ssl",
+    "edge",
+    "fast",
+    "content",
+    "files",
+    "data",
+})
+
+
+def _extract_sld(host: str) -> str | None:
+    cleaned = host.lower().strip().rstrip(".")
+    if not cleaned or "." not in cleaned:
+        return None
+    try:
+        ipaddress.ip_address(cleaned.strip("[]"))
+        return None
+    except ValueError:
+        pass
+    labels = cleaned.split(".")
+    if len(labels) >= 3 and labels[-2] in _MULTIPART_TLDS and len(labels[-1]) <= 3:
+        return labels[-3]
+    return labels[-2]
+
+
+def _is_sibling_or_first_party_host(page_host: str, resource_host: str) -> bool:
+    """Return True if resource_host is the same domain, subdomain, or sibling brand CDN."""
+    p = page_host.lower().strip().rstrip(".")
+    r = resource_host.lower().strip().rstrip(".")
+    if not p or not r:
+        return False
+    if p == r or r.endswith(f".{p}") or p.endswith(f".{r}"):
+        return True
+
+    p_sld = _extract_sld(p)
+    r_sld = _extract_sld(r)
+    if not p_sld or not r_sld:
+        return False
+
+    if p_sld in _GENERIC_BRAND_TOKENS or r_sld in _GENERIC_BRAND_TOKENS:
+        return False
+    if p_sld == r_sld:
+        return True
+
+    # Handle my<brand> patterns (e.g., store.myshopify.com <-> cdn.shopify.com)
+    if p_sld.startswith("my") and len(p_sld) > 5 and p_sld[2:] == r_sld:
+        return True
+    if r_sld.startswith("my") and len(r_sld) > 5 and r_sld[2:] == p_sld:
+        return True
+
+    # Handle hyphenated sibling brand CDNs (e.g., www.amazon.in <-> m.media-amazon.com)
+    p_tokens = {tok for tok in p_sld.split("-") if len(tok) >= 4 and tok not in _GENERIC_BRAND_TOKENS}
+    r_tokens = {tok for tok in r_sld.split("-") if len(tok) >= 4 and tok not in _GENERIC_BRAND_TOKENS}
+    if p_sld in r_tokens or r_sld in p_tokens:
+        return True
+    return bool(p_tokens & r_tokens)
 
 
 def run_content_dom_checks(
@@ -73,21 +151,28 @@ def run_content_dom_checks(
                 )
 
         # 2. Missing Subresource Integrity (SRI) on external scripts/stylesheets
-        missing_sri: list[str] = []
+        third_party_missing_sri: list[str] = []
+        sibling_missing_sri: list[str] = []
         for script in soup.find_all("script", src=True):
             src = urljoin(asset.final_url, (script.get("src") or "").strip())
             src_host = (urlparse(src).hostname or "").lower()
             if src_host and src_host != page_host and not script.get("integrity"):
-                missing_sri.append(src[:200])
+                if _is_sibling_or_first_party_host(page_host, src_host):
+                    sibling_missing_sri.append(src[:200])
+                else:
+                    third_party_missing_sri.append(src[:200])
         for link in soup.find_all("link", href=True):
             rels = [r.lower() for r in (link.get("rel") or [])]
             if "stylesheet" in rels:
                 href = urljoin(asset.final_url, (link.get("href") or "").strip())
-                href_host = (urlparse(href).hostname or "").lower()
+                href_host = (urlparse(href).hostname or "").strip().lower()
                 if href_host and href_host != page_host and not link.get("integrity"):
-                    missing_sri.append(href[:200])
+                    if _is_sibling_or_first_party_host(page_host, href_host):
+                        sibling_missing_sri.append(href[:200])
+                    else:
+                        third_party_missing_sri.append(href[:200])
 
-        if missing_sri:
+        if third_party_missing_sri:
             findings.append(
                 Finding(
                     finding_id="TMP",
@@ -98,12 +183,39 @@ def run_content_dom_checks(
                     severity=Severity.LOW,
                     confidence=0.95,
                     evidence={
-                        "missing_sri_count": len(missing_sri),
-                        "external_resources": missing_sri[:5],
+                        "missing_sri_count": len(third_party_missing_sri),
+                        "sibling_cdn_count": len(sibling_missing_sri),
+                        "sibling_cdn_only": False,
+                        "external_resources": third_party_missing_sri[:5],
                     },
-                    raw_evidence={"external_resources_without_sri": missing_sri[:10]},
+                    raw_evidence={
+                        "external_resources_without_sri": third_party_missing_sri[:10],
+                        "sibling_cdn_without_sri": sibling_missing_sri[:10],
+                    },
                     impact="If an external CDN is compromised, tampered script or stylesheet code would execute without integrity verification.",
                     recommendation="Add cryptographic 'integrity=\"sha384-...\"' and 'crossorigin=\"anonymous\"' attributes to third-party scripts/styles, or self-host static assets.",
+                    source=FindingSource.DETERMINISTIC_CHECK,
+                    compliance=get_compliance_mapping("DOM-002"),
+                )
+            )
+        if sibling_missing_sri:
+            findings.append(
+                Finding(
+                    finding_id="TMP",
+                    asset=asset.final_url,
+                    check_id="DOM-002",
+                    title="First-party or sibling CDN script/stylesheet loaded without Subresource Integrity (SRI)",
+                    category="content_dom",
+                    severity=Severity.INFO,
+                    confidence=0.85,
+                    evidence={
+                        "missing_sri_count": len(sibling_missing_sri),
+                        "sibling_cdn_only": True,
+                        "external_resources": sibling_missing_sri[:5],
+                    },
+                    raw_evidence={"sibling_cdn_without_sri": sibling_missing_sri[:10]},
+                    impact="First-party or brand-owned CDN assets carry lower third-party supply-chain risk than unknown external origins, though SRI adds defense in depth.",
+                    recommendation="Where static asset URLs are immutable and versioned, consider adding 'integrity=\"sha384-...\"' and 'crossorigin=\"anonymous\"'.",
                     source=FindingSource.DETERMINISTIC_CHECK,
                     compliance=get_compliance_mapping("DOM-002"),
                 )

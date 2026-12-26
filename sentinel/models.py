@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator
@@ -279,12 +279,33 @@ class StageMetric(BaseModel):
     summary: str = ""
 
 
+class PassedControl(BaseModel):
+    """A security control verified as present/passing during passive assessment."""
+
+    control_id: str
+    title: str
+    pillar: str
+    detail: str
+
+
+class PillarScore(BaseModel):
+    """Score breakdown for one pillar of the 5-pillar passive security rubric."""
+
+    id: str
+    name: str
+    score: float
+    max_score: float
+    percentage: float
+    status: Literal["strong", "good", "needs_attention", "critical"]
+
+
 class ScanSummary(BaseModel):
     """High-level metrics computed deterministically for a scan."""
 
     security_score: float = 100.0
     grade: str = "A+"
     total_findings: int = 0
+    unique_issue_types: int = 0
     severity_counts: dict[str, int] = Field(
         default_factory=lambda: {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
     )
@@ -294,6 +315,8 @@ class ScanSummary(BaseModel):
     prompt_injections_neutralized: int = 0
     ai_grounding_rate: float = 1.0
     compliance_frameworks: dict[str, dict[str, int]] = Field(default_factory=dict)
+    passed_controls: list[PassedControl] = Field(default_factory=list)
+    pillar_scores: list[PillarScore] = Field(default_factory=list)
     executive_summary: str = ""
 
 

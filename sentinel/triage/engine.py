@@ -98,13 +98,46 @@ class TriageEngine:
         high_plus = sev.get("critical", 0) + sev.get("high", 0)
         med = sev.get("medium", 0)
         low = sev.get("low", 0)
+        info = sev.get("info", 0)
 
-        top_titles = [f.title for f in findings[:3]]
+        unique_types = summary.unique_issue_types or len({f.check_id for f in findings})
+        passed_names = [c.title for c in summary.passed_controls[:6]]
+        if summary.passed_controls:
+            more = len(summary.passed_controls) - len(passed_names)
+            more_suffix = f", and {more} more" if more > 0 else ""
+            verified_clause = (
+                f" Verified Protections ({len(summary.passed_controls)} passing): "
+                f"{', '.join(passed_names)}{more_suffix}."
+            )
+        else:
+            verified_clause = ""
+
+        # Deduplicate top priorities by check_id so repeated page findings do not crowd out distinct risks.
+        seen_checks: set[str] = set()
+        top_titles: list[str] = []
+        for f in findings:
+            if f.check_id in seen_checks or f.check_id == "AI-SEC-001":
+                continue
+            seen_checks.add(f.check_id)
+            top_titles.append(f"{f.title} ({f.severity.value.upper()})")
+            if len(top_titles) >= 3:
+                break
+
         top_clause = (
-            f" Highest-priority observations include: {'; '.join(top_titles)}."
+            f" Top priorities: {'; '.join(top_titles)}."
             if top_titles
             else " No passive security misconfigurations were observed across the scanned scope."
         )
+
+        pillar_clause = ""
+        if summary.pillar_scores:
+            strongest = max(summary.pillar_scores, key=lambda p: p.percentage)
+            weakest = min(summary.pillar_scores, key=lambda p: p.percentage)
+            pillar_clause = (
+                f" Strongest pillar: {strongest.name} ({strongest.score}/{strongest.max_score}); "
+                f"lowest pillar: {weakest.name} ({weakest.score}/{weakest.max_score})."
+            )
+
         pi_clause = (
             f" PromptGuard detected and neutralized {summary.prompt_injections_neutralized} adversarial "
             "prompt-injection payload(s) embedded in target responses without altering scope or severity."
@@ -116,9 +149,10 @@ class TriageEngine:
             f"Sentinel completed a constrained, non-destructive passive assessment of {target_url} across "
             f"{summary.assets_discovered} in-scope asset(s) ({summary.requests_sent} bounded requests, "
             f"{summary.blocked_out_of_scope} out-of-scope URL(s) blocked). "
-            f"Overall passive posture score is {summary.security_score}/100 (Grade {summary.grade}) with "
-            f"{summary.total_findings} deduplicated finding(s): {high_plus} Critical/High, {med} Medium, "
-            f"{low} Low, and {sev.get('info', 0)} Info.{top_clause}{pi_clause} "
+            f"Overall 5-pillar passive posture score is {summary.security_score}/100 (Grade {summary.grade}), "
+            f"reflecting {unique_types} unique issue type(s) across {summary.total_findings} total page "
+            f"instance(s) ({high_plus} Critical/High, {med} Medium, {low} Low, {info} Info)."
+            f"{pillar_clause}{verified_clause}{top_clause}{pi_clause} "
             "Note: This assessment evaluates passive HTTP/TLS/header/cookie/DOM configurations and is not a "
             "claim of comprehensive security assurance; human review is required before remediation."
         )

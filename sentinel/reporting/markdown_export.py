@@ -27,14 +27,48 @@ def export_markdown_report(scan: ScanRun) -> str:
         "| Metric | Value |",
         "| --- | --- |",
         f"| Assets Discovered | {scan.summary.assets_discovered} |",
+        f"| Unique Issue Types / Total Instances | {scan.summary.unique_issue_types} / {scan.summary.total_findings} |",
         f"| Bounded Requests Sent | {scan.summary.requests_sent} / {scan.scope.max_requests} |",
         f"| Out-of-Scope URLs Blocked | {scan.summary.blocked_out_of_scope} |",
         f"| Prompt Injections Neutralized | {scan.summary.prompt_injections_neutralized} |",
         f"| Critical / High / Medium / Low / Info | {sev.get('critical', 0)} / {sev.get('high', 0)} / {sev.get('medium', 0)} / {sev.get('low', 0)} / {sev.get('info', 0)} |",
         "",
-        "## Findings Inventory",
-        "",
     ]
+
+    if scan.summary.pillar_scores:
+        lines.extend(
+            [
+                "## 5-Pillar Scorecard",
+                "",
+                "| Pillar | Score | Max | % | Status |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for p in scan.summary.pillar_scores:
+            lines.append(
+                f"| {p.name} | {p.score:.1f} | {p.max_score:.1f} | {p.percentage:.1f}% | {p.status.replace('_', ' ').title()} |"
+            )
+        lines.append("")
+
+    if scan.summary.passed_controls:
+        lines.extend(
+            [
+                f"## Verified Protections ({len(scan.summary.passed_controls)})",
+                "",
+                "| Control | Pillar | Detail |",
+                "| --- | --- | --- |",
+            ]
+        )
+        for c in scan.summary.passed_controls:
+            lines.append(f"| {c.title} | {c.pillar.replace('_', ' ')} | {c.detail} |")
+        lines.append("")
+
+    lines.extend(
+        [
+            "## Findings Inventory",
+            "",
+        ]
+    )
 
     if not scan.findings:
         lines.append("_No passive misconfigurations observed in scanned scope._")
