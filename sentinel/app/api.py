@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,7 +16,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -104,52 +105,59 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # In-memory registry of active scan SSE event queues
     scan_streams: dict[str, list[asyncio.Queue]] = {}
     scan_history_events: dict[str, list[dict[str, Any]]] = {}
-    auto_seed_state = {"auto_seeded": False}
+    is_serverless = bool(os.environ.get("VERCEL"))
+    auto_seed_state = {"auto_seeded": False, "checked": False}
+    seed_lock = asyncio.Lock()
 
     async def _seed_demo_scans_if_empty() -> None:
         """Auto-seed Baseline + Remediated Dojo demo scans on cold start when DB is empty."""
-        try:
-            if repo.list_scans(limit=1):
+        async with seed_lock:
+            if auto_seed_state["checked"]:
                 return
+            auto_seed_state["checked"] = True
+            try:
+                if repo.list_scans(limit=1):
+                    return
 
-            vuln_pipe = SentinelPipeline(
-                settings=settings,
-                transport=httpx.ASGITransport(app=create_dojo_app("vulnerable")),
-            )
-            vuln_scan = await vuln_pipe.run(
-                _build_dojo_scope(
-                    "vulnerable",
-                    operator="Sentinel Auto-Seed",
-                    approver="Built-in Controlled Lab (Sentinel Dojo)",
-                    authorization_reference="Auto-seeded demo baseline (vulnerable mode)",
-                ),
-                scan_id="DOJO-BASELINE-VULN",
-            )
-            repo.save_scan(vuln_scan)
+                vuln_pipe = SentinelPipeline(
+                    settings=settings,
+                    transport=httpx.ASGITransport(app=create_dojo_app("vulnerable")),
+                )
+                vuln_scan = await vuln_pipe.run(
+                    _build_dojo_scope(
+                        "vulnerable",
+                        operator="Sentinel Auto-Seed",
+                        approver="Built-in Controlled Lab (Sentinel Dojo)",
+                        authorization_reference="Auto-seeded demo baseline (vulnerable mode)",
+                    ),
+                    scan_id="DOJO-BASELINE-VULN",
+                )
+                repo.save_scan(vuln_scan)
 
-            rem_pipe = SentinelPipeline(
-                settings=settings,
-                transport=httpx.ASGITransport(app=create_dojo_app("remediated")),
-            )
-            rem_scan = await rem_pipe.run(
-                _build_dojo_scope(
-                    "remediated",
-                    operator="Sentinel Auto-Seed",
-                    approver="Built-in Controlled Lab (Sentinel Dojo)",
-                    authorization_reference="Auto-seeded demo retest (remediated mode)",
-                ),
-                scan_id="DOJO-RETEST-FIXED",
-            )
-            repo.save_scan(rem_scan)
+                rem_pipe = SentinelPipeline(
+                    settings=settings,
+                    transport=httpx.ASGITransport(app=create_dojo_app("remediated")),
+                )
+                rem_scan = await rem_pipe.run(
+                    _build_dojo_scope(
+                        "remediated",
+                        operator="Sentinel Auto-Seed",
+                        approver="Built-in Controlled Lab (Sentinel Dojo)",
+                        authorization_reference="Auto-seeded demo retest (remediated mode)",
+                    ),
+                    scan_id="DOJO-RETEST-FIXED",
+                )
+                repo.save_scan(rem_scan)
 
-            if repo.get_latest_evaluation() is None:
-                eval_res = await run_full_evaluation()
-                repo.save_evaluation(eval_res["eval_id"], eval_res)
+                if repo.get_latest_evaluation() is None:
+                    eval_res = await run_full_evaluation()
+                    repo.save_evaluation(eval_res["eval_id"], eval_res)
 
-            auto_seed_state["auto_seeded"] = True
-            logger.info("Auto-seeded demo scans (DOJO-BASELINE-VULN, DOJO-RETEST-FIXED) and evaluation.")
-        except Exception as exc:
-            logger.warning("Auto-seeding demo scans skipped due to startup error: %s", exc)
+                auto_seed_state["auto_seeded"] = True
+                logger.info("Auto-seeded demo scans (DOJO-BASELINE-VULN, DOJO-RETEST-FIXED) and evaluation.")
+            except Exception as exc:
+                auto_seed_state["checked"] = False
+                logger.warning("Auto-seeding demo scans skipped due to startup error: %s", exc)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -208,6 +216,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "version": __version__,
             "timestamp": datetime.now(UTC).isoformat(),
             "hosted_port": settings.port,
+            "serverless": is_serverless,
             "auto_seeded": auto_seed_state["auto_seeded"],
             "database": db.health(),
             "ai": {
@@ -236,6 +245,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # --- Scans CRUD & Execution ---
     @app.get("/api/scans")
     async def list_scans(limit: int = Query(default=50, ge=1, le=200)):
+        await _seed_demo_scans_if_empty()
         return {"scans": repo.list_scans(limit=limit)}
 
     @app.get("/api/scans/{scan_id}")
@@ -306,7 +316,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
         scan_id = f"SCN-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{abs(hash(scope.target_url + str(datetime.now().timestamp()))) % 100000:05d}"
 
-        if wait:
+        if wait or is_serverless:
+            if is_serverless:
+                scope.max_pages = min(scope.max_pages, 10)
+                scope.max_requests = min(scope.max_requests, 25)
+                scope.timeout_seconds = min(scope.timeout_seconds, 5.0)
             pipeline = SentinelPipeline(settings=settings)
             try:
                 scan = await pipeline.run(scope, scan_id=scan_id)
@@ -332,7 +346,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         )
         scope.enable_ai_triage = req.enable_ai_triage
         scan_id = f"DOJO-{req.mode[:4].upper()}-{datetime.now(UTC).strftime('%H%M%S')}"
-        if wait:
+        if wait or is_serverless:
             pipeline = SentinelPipeline(settings=settings, transport=transport)
             scan = await pipeline.run(scope, scan_id=scan_id)
             repo.save_scan(scan)
@@ -526,7 +540,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="API endpoint not found")
             candidate = STATIC_DIR / full_path
             if full_path and candidate.is_file():
-                return Response(content=candidate.read_bytes())
+                return FileResponse(candidate)
             return HTMLResponse((STATIC_DIR / "index.html").read_text(encoding="utf-8"))
 
     return app

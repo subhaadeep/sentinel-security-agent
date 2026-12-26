@@ -32,18 +32,21 @@ export const api = {
     req<{ deleted: boolean }>(`/api/scans/${encodeURIComponent(scanId)}`, { method: 'DELETE' }),
 
   startScan: (scope: Partial<ScopeConfig>) =>
-    req<{ scan_id: string; status: string; stream_url: string }>('/api/scans', {
+    req<{ scan_id: string; status: string; stream_url?: string } & Partial<ScanRun>>('/api/scans', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(scope),
     }),
 
   startDojoScan: (mode: 'vulnerable' | 'remediated', enableAi = true) =>
-    req<{ scan_id: string; mode: string; status: string; stream_url: string }>('/api/scans/dojo', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode, enable_ai_triage: enableAi }),
-    }),
+    req<{ scan_id: string; mode?: string; status: string; stream_url?: string } & Partial<ScanRun>>(
+      '/api/scans/dojo',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, enable_ai_triage: enableAi }),
+      },
+    ),
 
   reviewFinding: (
     scanId: string,

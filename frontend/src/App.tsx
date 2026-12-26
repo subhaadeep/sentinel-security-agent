@@ -133,15 +133,51 @@ export function App() {
   }
 
   const handleLaunchCustomScan = async (scope: Partial<ScopeConfig>) => {
-    const res = await api.startScan(scope)
-    subscribeToStream(res.scan_id, res.stream_url)
+    setIsScanning(true)
+    setActiveStage('discover')
+    setActiveTab('overview')
+    try {
+      const res = await api.startScan(scope)
+      if (res.status === 'completed' || !res.stream_url) {
+        const full = res as ScanRun
+        setSelectedScan(full)
+        setIsScanning(false)
+        setActiveStage(null)
+        await refreshData(full.scan_id)
+        showToast(
+          `Assessment ${full.scan_id} complete — Grade ${full.summary.grade} (${full.summary.security_score}/100, ${full.summary.total_findings} findings)`,
+        )
+        return
+      }
+      subscribeToStream(res.scan_id, res.stream_url)
+    } catch (err) {
+      setIsScanning(false)
+      setActiveStage(null)
+      throw err
+    }
   }
 
   const handleLaunchDojo = async (mode: 'vulnerable' | 'remediated') => {
+    setIsScanning(true)
+    setActiveStage('discover')
+    setActiveTab('overview')
     try {
       const res = await api.startDojoScan(mode, true)
+      if (res.status === 'completed' || !res.stream_url) {
+        const full = res as ScanRun
+        setSelectedScan(full)
+        setIsScanning(false)
+        setActiveStage(null)
+        await refreshData(full.scan_id)
+        showToast(
+          `Demo Lab (${mode}) complete — Grade ${full.summary.grade} (${full.summary.security_score}/100, ${full.summary.total_findings} findings)`,
+        )
+        return
+      }
       subscribeToStream(res.scan_id, res.stream_url)
     } catch (err) {
+      setIsScanning(false)
+      setActiveStage(null)
       showToast(err instanceof Error ? err.message : 'Failed to start Dojo scan')
     }
   }
