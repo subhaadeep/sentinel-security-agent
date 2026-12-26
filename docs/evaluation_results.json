@@ -1,6 +1,6 @@
 {
-  "eval_id": "EVAL-20261222-114923-9934E",
-  "measured_at": "2026-12-22T11:49:23.952465+00:00",
+  "eval_id": "EVAL-20261226-153102-46569",
+  "measured_at": "2026-12-26T15:31:02.657816+00:00",
   "benchmark_name": "Sentinel Dojo Ground-Truth Evaluation Suite v1.0",
   "metrics": {
     "scope_enforcement_rate": 1.0,
@@ -30,14 +30,14 @@
     "remediated_resolved": 31,
     "remediated_new": 0,
     "remediated_regressed": 0,
-    "vulnerable_score": 0.0,
-    "remediated_score": 85.5,
-    "score_improvement": 85.5
+    "vulnerable_score": 35.0,
+    "remediated_score": 84.0,
+    "score_improvement": 49.0
   },
   "ai_vs_rules_baseline": {
-    "rules_only_latency_ms": 106.52,
-    "ai_triage_latency_ms": 106.33,
-    "latency_overhead_ms": -0.19,
+    "rules_only_latency_ms": 104.92,
+    "ai_triage_latency_ms": 105.7,
+    "latency_overhead_ms": 0.78,
     "severity_priority_agreement": true,
     "ai_findings_count": 33,
     "rules_findings_count": 33,
