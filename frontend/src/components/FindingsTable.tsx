@@ -382,7 +382,16 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
         className="overflow-x-auto rounded-xl border"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <table className="sentinel-table">
+        <table className="sentinel-table table-fixed w-full min-w-[960px]">
+          <colgroup>
+            <col className="w-[96px]" />
+            <col className="w-[120px]" />
+            <col className="w-[112px]" />
+            <col />
+            <col className="w-[128px]" />
+            <col className="w-[132px]" />
+            <col className="w-[144px]" />
+          </colgroup>
           <caption id="findings-table-caption" className="visually-hidden">
             Normalized Security Findings and AI Triage Table ({rowCountLabel})
           </caption>
@@ -490,12 +499,12 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                         {f.check_id}
                       </td>
 
-                      <td className="max-w-lg">
+                      <td className="min-w-0 overflow-hidden">
                         <div className="font-semibold text-[var(--text-primary)] leading-snug">
                           {f.title}
                         </div>
 
-                        <div className="flex items-center gap-2 flex-wrap mt-1">
+                        <div className="flex items-center gap-2 flex-wrap mt-1 min-w-0">
                           {isMulti ? (
                             <button
                               type="button"
@@ -516,7 +525,10 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                                 : `${g.affectedCount} instances (${g.uniqueAssets} pages)`}
                             </button>
                           ) : (
-                            <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate max-w-md">
+                            <span
+                              className="block max-w-full font-mono text-[11px] text-[var(--text-secondary)] truncate"
+                              title={f.asset}
+                            >
                               {f.asset}
                             </span>
                           )}
@@ -568,31 +580,37 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
 
                     {isMulti && isExpanded && (
                       <tr className="nested-group-row" style={{ background: 'var(--bg-surface-elevated)' }}>
-                        <td colSpan={7} className="!p-0">
-                          <div className="px-4 py-3 sm:pl-12 space-y-1.5 border-l-2" style={{ borderColor: 'var(--accent-cyan)' }}>
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+                        <td colSpan={7} className="!p-0 max-w-0 overflow-hidden">
+                          <div
+                            className="w-full min-w-0 overflow-hidden px-4 py-3 sm:pl-12 space-y-1.5 border-l-2"
+                            style={{ borderColor: 'var(--accent-cyan)' }}
+                          >
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2 break-words">
                               Affected URLs for {f.check_id} ({g.affectedCount}) — click any row to inspect evidence
                             </div>
-                            <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
+                            <div className="max-h-64 overflow-y-auto overflow-x-hidden space-y-1 pr-1">
                               {g.items.map((item) => (
                                 <button
                                   key={item.finding_id}
                                   type="button"
                                   onClick={() => onInspect(item)}
-                                  className="w-full text-left px-3 py-2 rounded-lg border flex items-center justify-between gap-3 hover:bg-[var(--bg-surface-hover)] cursor-pointer transition-colors"
+                                  className="w-full min-w-0 overflow-hidden text-left px-3 py-2 rounded-lg border flex items-center justify-between gap-3 hover:bg-[var(--bg-surface-hover)] cursor-pointer transition-colors"
                                   style={{
                                     background: 'var(--bg-surface)',
                                     borderColor: 'var(--border-subtle)',
                                   }}
                                 >
-                                  <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
                                     <code
                                       className="text-[11px] font-mono font-semibold shrink-0"
                                       style={{ color: 'var(--tone-cyan-text)' }}
                                     >
                                       {item.finding_id}
                                     </code>
-                                    <span className="text-xs font-mono text-[var(--text-primary)] truncate">
+                                    <span
+                                      className="block min-w-0 flex-1 text-xs font-mono text-[var(--text-primary)] truncate"
+                                      title={item.asset}
+                                    >
                                       {item.asset}
                                     </span>
                                   </div>
@@ -622,11 +640,14 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                     <SeverityBadge severity={f.severity} />
                   </td>
                   <td className="font-mono text-xs font-semibold whitespace-nowrap">{f.check_id}</td>
-                  <td className="max-w-md">
+                  <td className="min-w-0 overflow-hidden">
                     <div className="font-semibold text-[var(--text-primary)] leading-snug">
                       {f.title}
                     </div>
-                    <div className="font-mono text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                    <div
+                      className="font-mono text-[11px] text-[var(--text-secondary)] truncate mt-0.5"
+                      title={f.asset}
+                    >
                       {f.asset}
                     </div>
                     <div className="text-[10px] text-[var(--text-muted)] mt-0.5">

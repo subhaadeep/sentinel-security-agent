@@ -437,7 +437,7 @@ export function OverviewView({
               return (
                 <div
                   key={pillar.id}
-                  className="sentinel-card-elevated p-3.5 flex flex-col justify-between gap-2.5"
+                  className="sentinel-card-elevated min-w-0 p-3.5 flex flex-col justify-between gap-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -453,15 +453,15 @@ export function OverviewView({
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-sm font-extrabold">
+                    <div className="flex items-center justify-between flex-wrap gap-x-1.5 gap-y-1">
+                      <span className="font-mono text-sm font-extrabold whitespace-nowrap shrink-0">
                         {pillar.score.toFixed(pillar.score % 1 === 0 ? 0 : 1)}
-                        <span className="text-xs font-normal text-[var(--text-muted)]">
+                        <span className="text-xs font-normal text-[var(--text-muted)] whitespace-nowrap">
                           {' '}/ {pillar.max_score}
                         </span>
                       </span>
                       <span
-                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap ${meta.pillClass}`}
+                        className={`text-[9.5px] font-bold uppercase tracking-normal px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 ${meta.pillClass}`}
                       >
                         {meta.label}
                       </span>
