@@ -131,7 +131,8 @@ async def run_api_surface_checks(
     rate_limit_seen = False
 
     for asset in assets:
-        if any(h in asset.headers for h in _RATE_LIMIT_HEADERS):
+        low_hdrs = {k.lower(): v for k, v in asset.headers.items()}
+        if any(h in low_hdrs for h in _RATE_LIMIT_HEADERS):
             rate_limit_seen = True
 
     probe_targets = _pick_api_probe_targets(origin_url, assets)
@@ -163,7 +164,7 @@ async def run_api_surface_checks(
             stateful_hits = [m for m in methods if m in _STATEFUL_METHODS]
             if trace_hits or stateful_hits:
                 flagged = trace_hits + stateful_hits
-                severity = Severity.MEDIUM if trace_hits else Severity.LOW
+                severity = Severity.MEDIUM if trace_hits else Severity.INFO
                 findings.append(
                     Finding(
                         finding_id="TMP",
@@ -305,7 +306,8 @@ async def run_api_surface_checks(
                 continue
             has_data_typename = isinstance(payload.get("data"), dict) and "__typename" in payload["data"]
             has_gql_errors = (
-                isinstance(payload.get("errors"), list)
+                status != 404
+                and isinstance(payload.get("errors"), list)
                 and any(isinstance(err, dict) and "message" in err for err in payload["errors"])
             )
             if has_data_typename or has_gql_errors:
@@ -339,7 +341,8 @@ async def run_api_surface_checks(
     for asset in assets:
         if asset.status_code is None or asset.error:
             continue
-        debug_hits = [h for h in _DEBUG_HEADER_HINTS if h in asset.headers]
+        low_asset_headers = {k.lower(): v for k, v in asset.headers.items()}
+        debug_hits = [h for h in _DEBUG_HEADER_HINTS if h in low_asset_headers]
         trace_hits: list[str] = []
         if asset.body_excerpt:
             for label, pat in _STACK_TRACE_PATTERNS:

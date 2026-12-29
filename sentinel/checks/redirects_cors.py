@@ -20,25 +20,43 @@ def run_redirect_and_cors_checks(
     # 1. Redirect graph inspection
     for hop in redirect_graph:
         if hop.blocked:
+            src_host = (urlparse(hop.source_url).hostname or "").lower()
+            dst_host = (urlparse(hop.target_url).hostname or "").lower()
+            same_host_excluded = bool(src_host and src_host == dst_host and "excluded path" in (hop.block_reason or "").lower())
+            if same_host_excluded:
+                title = "Redirect to excluded same-host path blocked by ScopeGuard"
+                impact = (
+                    "Endpoint redirects users to a same-host path excluded from automated crawling "
+                    "(for example, /logout or /delete); verify the redirect target is intentional."
+                )
+                recommendation = "Confirm excluded-path redirects match intended application flow and require appropriate auth/CSRF checks."
+            else:
+                title = "Out-of-scope redirect destination observed (blocked by ScopeGuard)"
+                impact = (
+                    "Endpoint redirects users to an external host outside the approved assessment boundary; "
+                    "verify whether this external redirect is intentional and allowlisted."
+                )
+                recommendation = "Confirm external redirects are strictly allowlisted server-side and cannot be abused as an open redirect."
             findings.append(
                 Finding(
                     finding_id="TMP",
                     asset=hop.source_url,
                     check_id="REDIR-001",
-                    title="Out-of-scope redirect destination observed (blocked by ScopeGuard)",
+                    title=title,
                     category="redirects",
-                    severity=Severity.LOW,
+                    severity=Severity.INFO if same_host_excluded else Severity.LOW,
                     confidence=0.99,
                     evidence={
                         "source_url": hop.source_url,
                         "redirect_target": hop.target_url,
                         "status_code": hop.status_code,
                         "blocked_by_scope_guard": True,
+                        "same_host_excluded_path": same_host_excluded,
                         "block_reason": hop.block_reason,
                     },
                     raw_evidence=hop.model_dump(mode="json"),
-                    impact="Endpoint redirects users to an external host outside the approved assessment boundary; verify whether this external redirect is intentional and allowlisted.",
-                    recommendation="Confirm external redirects are strictly allowlisted server-side and cannot be abused as an open redirect.",
+                    impact=impact,
+                    recommendation=recommendation,
                     source=FindingSource.DETERMINISTIC_CHECK,
                     compliance=get_compliance_mapping("REDIR-001"),
                 )

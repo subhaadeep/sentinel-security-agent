@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlparse
 
 from sentinel.checks.registry import get_compliance_mapping
 from sentinel.models import AssetRecord, Finding, FindingSource, Severity
 
-SESSION_COOKIE_HINTS = ("session-id", "session_id", "session", "sess", "sid", "token", "auth", "jwt", "csrf", "xsrf", "login")
+SESSION_COOKIE_TOKENS = frozenset({"session", "sess", "sid", "token", "auth", "jwt", "csrf", "xsrf", "login"})
+SESSION_COOKIE_COMPOUNDS = (
+    "session-id",
+    "session_id",
+    "sessid",
+    "sessionid",
+    "jsessionid",
+    "phpsessid",
+    "aspsessionid",
+    "authtoken",
+    "csrftoken",
+    "xsrftoken",
+)
 NON_AUTH_COOKIE_NAMES = frozenset({
     "session-id-time",
     "i18n-prefs",
@@ -71,7 +84,7 @@ def parse_set_cookie(raw_header: str) -> dict:
 
 
 def _classify_cookie(cookie_name: str) -> str:
-    """Classify a cookie as 'non_auth', 'session_auth', or 'general'."""
+    """Classify a cookie as 'non_auth', 'session_auth', or 'general' using token boundaries."""
     low = cookie_name.lower().strip()
     if (
         low in NON_AUTH_COOKIE_NAMES
@@ -79,7 +92,10 @@ def _classify_cookie(cookie_name: str) -> str:
         or any(tok in low for tok in NON_AUTH_COOKIE_TOKENS)
     ):
         return "non_auth"
-    if any(hint in low for hint in SESSION_COOKIE_HINTS):
+    if any(comp in low for comp in SESSION_COOKIE_COMPOUNDS):
+        return "session_auth"
+    tokens = {tok for tok in re.split(r"[^a-z0-9]+", low) if tok}
+    if tokens & SESSION_COOKIE_TOKENS:
         return "session_auth"
     return "general"
 
@@ -256,5 +272,27 @@ def run_cookie_checks(assets: list[AssetRecord]) -> list[Finding]:
                             compliance=get_compliance_mapping("COOKIE-004"),
                         )
                     )
+            elif name.startswith("__Secure-") and "secure" not in flags:
+                findings.append(
+                    Finding(
+                        finding_id="TMP",
+                        asset=asset.final_url,
+                        check_id="COOKIE-004",
+                        title=f"Cookie '{name}' violates __Secure- prefix requirements",
+                        category="cookies",
+                        severity=Severity.LOW,
+                        confidence=0.98,
+                        evidence={
+                            "cookie_name": name,
+                            "violations": ["missing Secure"],
+                            "set_cookie_redacted": parsed["redacted"],
+                        },
+                        raw_evidence={"set_cookie_redacted": parsed["redacted"]},
+                        impact="Browsers ignore or reject __Secure- cookies lacking the Secure attribute.",
+                        recommendation="Ensure __Secure- cookies include the Secure attribute and are served over HTTPS.",
+                        source=FindingSource.DETERMINISTIC_CHECK,
+                        compliance=get_compliance_mapping("COOKIE-004"),
+                    )
+                )
 
     return findings

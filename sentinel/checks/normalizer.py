@@ -208,10 +208,10 @@ def normalize_and_deduplicate(raw_findings: list[Finding], *, exposure: str = "p
 
         if fp in deduped:
             existing = deduped[fp]
-            # Keep higher confidence or higher severity deterministically
-            if (
-                SEVERITY_ORDER[finding.severity] > SEVERITY_ORDER[existing.severity]
-                or finding.confidence > existing.confidence
+            # Keep higher severity first, then higher confidence deterministically
+            if (SEVERITY_ORDER[finding.severity], finding.confidence) > (
+                SEVERITY_ORDER[existing.severity],
+                existing.confidence,
             ):
                 deduped[fp] = finding
         else:
@@ -347,6 +347,26 @@ def _build_passed_controls(
                         return True
         return False
 
+    def _has_valid_clickjacking_defense() -> bool:
+        valid_xfo = {"deny", "sameorigin"}
+        for a in assets:
+            if a.status_code is None or a.status_code >= 500 or a.status_code in (403, 404) or a.error:
+                continue
+            if a.page_type != "html":
+                continue
+            low_hdrs = {k.lower(): v for k, v in a.headers.items()}
+            xfo_val = low_hdrs.get("x-frame-options", "").strip().lower()
+            if xfo_val in valid_xfo:
+                return True
+            csp_val = low_hdrs.get("content-security-policy", "")
+            for part in csp_val.split(";"):
+                tokens = part.strip().split()
+                if tokens and tokens[0].lower() == "frame-ancestors":
+                    sources = [t.lower() for t in tokens[1:]]
+                    if sources and "*" not in sources:
+                        return True
+        return False
+
     # 1. TLS 1.2/1.3
     if tls_info and tls_info.https_enabled and tls_info.protocol_version in ("TLSv1.2", "TLSv1.3"):
         cipher_note = f" ({tls_info.cipher_name})" if tls_info.cipher_name else ""
@@ -366,6 +386,7 @@ def _build_passed_controls(
         and tls_info.verified is True
         and (tls_info.days_until_expiry is None or tls_info.days_until_expiry > 0)
         and "TLS-004" not in active_ids
+        and "TLS-005" not in active_ids
     ):
         days_note = (
             f" Valid for {tls_info.days_until_expiry} more day(s)."
@@ -406,11 +427,7 @@ def _build_passed_controls(
 
     # 5. Clickjacking Defense
     html_exists = any(a.page_type == "html" and a.status_code is not None and not a.error for a in assets)
-    if (
-        html_exists
-        and "WEB-HEADER-004" not in active_ids
-        and (_has_header("x-frame-options", page_types=("html",)) or _has_header("content-security-policy", "frame-ancestors", page_types=("html",)))
-    ):
+    if html_exists and "WEB-HEADER-004" not in active_ids and _has_valid_clickjacking_defense():
         passed.append(
             PassedControl(
                 control_id="HDR-CLICKJACK",
@@ -552,7 +569,7 @@ def _build_passed_controls(
                 detail="No adversarial prompt-injection payloads observed in scanned responses.",
             )
         )
-    else:
+    elif prompt_injections:
         passed.append(
             PassedControl(
                 control_id="AI-PROMPTGUARD",

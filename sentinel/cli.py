@@ -18,9 +18,9 @@ from rich.table import Table
 
 from fixtures.dojo_app import create_dojo_app
 from sentinel import __version__
-from sentinel.config import get_settings
+from sentinel.config import apply_scan_profile_defaults, get_settings, load_scan_profiles
 from sentinel.evaluation import run_full_evaluation
-from sentinel.models import ScopeConfig
+from sentinel.models import SCAN_MODULES, VALID_SCAN_MODULE_IDS, ScopeConfig
 from sentinel.pipeline import SentinelPipeline
 from sentinel.reporting import (
     compare_scans,
@@ -38,65 +38,11 @@ app = typer.Typer(
 )
 console = Console()
 
-SCAN_MODULE_CATALOG: list[dict[str, object]] = [
-    {
-        "id": "tls_crypto",
-        "name": "TLS & Cryptographic Posture",
-        "category": "Transport Security",
-        "checks": "TLS-001..006",
-        "profiles": "quick, standard, strict, lab, deep_scan",
-    },
-    {
-        "id": "headers_csp",
-        "name": "HTTP Security Headers & Deep CSP AST",
-        "category": "Browser Defense",
-        "checks": "WEB-HEADER-001..008",
-        "profiles": "quick, standard, strict, lab, deep_scan",
-    },
-    {
-        "id": "cookies_cors",
-        "name": "Session Cookies, Redirects & CORS Probes",
-        "category": "Session & Access",
-        "checks": "COOKIE-001..004, REDIR-001..003, CORS-001..002",
-        "profiles": "quick, standard, strict, lab, deep_scan",
-    },
-    {
-        "id": "tech_supply_chain",
-        "name": "Tech Stack, WAF/CDN, JS Secrets & DOM Sinks",
-        "category": "Supply Chain & Intel",
-        "checks": "TECH-001..004",
-        "profiles": "standard, strict, lab, deep_scan",
-    },
-    {
-        "id": "sensitive_exposure",
-        "name": "Exposed Files (.git, .env, Actuators, Source Maps)",
-        "category": "Exposure Hygiene",
-        "checks": "EXPOSURE-001..006",
-        "profiles": "deep_scan",
-    },
-    {
-        "id": "api_surface",
-        "name": "API Surface (OpenAPI, GraphQL, OPTIONS, Rate Limits)",
-        "category": "API Security",
-        "checks": "API-001..006",
-        "profiles": "api_surface, deep_scan",
-    },
-    {
-        "id": "dns_email_infra",
-        "name": "DNS Email Auth & CT Subdomains",
-        "category": "Infrastructure & Trust",
-        "checks": "DNS-001..006",
-        "profiles": "quick, standard, strict, deep_scan",
-    },
-    {
-        "id": "content_secrets",
-        "name": "HTML/DOM Hygiene, SRI, Forms & Embedded Secrets",
-        "category": "Client Hygiene",
-        "checks": "DOM-001..005, INFO-001..005",
-        "profiles": "quick, standard, strict, lab, deep_scan",
-    },
-]
-VALID_MODULE_IDS = {str(m["id"]) for m in SCAN_MODULE_CATALOG}
+VALID_MODULE_IDS = set(VALID_SCAN_MODULE_IDS)
+
+
+def _format_checks_summary(checks: list[str]) -> str:
+    return ", ".join(checks[:4]) + ("..." if len(checks) > 4 else "")
 
 
 @app.command("modules")
@@ -109,14 +55,37 @@ def list_modules() -> None:
     table.add_column("Check IDs", style="green")
     table.add_column("Default Profiles", style="dim")
     table.add_column("Safe", no_wrap=True)
-    for mod in SCAN_MODULE_CATALOG:
+    for mod in SCAN_MODULES:
         table.add_row(
             str(mod["id"]),
             str(mod["name"]),
             str(mod["category"]),
-            str(mod["checks"]),
-            str(mod["profiles"]),
-            "[green]Yes[/green]",
+            _format_checks_summary(list(mod["checks"])),
+            ", ".join(str(p) for p in mod["default_profiles"]),
+            "[green]Yes[/green]" if not mod["destructive"] else "[red]No[/red]",
+        )
+    console.print(table)
+
+
+@app.command("profiles")
+def list_profiles() -> None:
+    """List available safe Sentinel scan profiles."""
+    profiles = load_scan_profiles()
+    table = Table(title="Sentinel Safe Scan Profiles")
+    table.add_column("Profile ID", style="cyan bold", no_wrap=True)
+    table.add_column("Label", style="bold")
+    table.add_column("Limits (pages/depth/reqs)")
+    table.add_column("Deep", no_wrap=True)
+    table.add_column("Modules", style="green")
+    for pid, cfg in profiles.items():
+        mods = cfg.get("scan_modules") or []
+        mods_str = ", ".join(str(m) for m in mods) if mods else "(default 6)"
+        table.add_row(
+            pid,
+            str(cfg.get("label", pid)),
+            f"{cfg.get('max_pages', '-')} / {cfg.get('max_depth', '-')} / {cfg.get('max_requests', '-')}",
+            "[green]Yes[/green]" if cfg.get("deep_scan") else "No",
+            mods_str,
         )
     console.print(table)
 
@@ -167,7 +136,7 @@ def dojo(
 
 @app.command()
 def scan(
-    target: str = typer.Option(..., "--target", "-t", help="Authorized target URL (http/https)."),
+    target: str | None = typer.Option(None, "--target", "-t", help="Authorized target URL (http/https). Required unless --scope-file provides target_url."),
     authorized: bool = typer.Option(False, "--authorized", help="Confirm written authorization exists."),
     allow_localhost: bool = typer.Option(False, "--allow-localhost", help="Permit local test targets."),
     profile: str | None = typer.Option(None, "--profile", "-p", help="Safe scan profile name (e.g. passive_standard, deep_scan, api_surface)."),
@@ -190,15 +159,40 @@ def scan(
             raise typer.Exit(code=2)
         selected_modules = list(dict.fromkeys(parsed_mods))
 
+    profiles = load_scan_profiles()
+    if profile and profile not in profiles:
+        console.print(
+            f"[bold red]INVALID PROFILE:[/bold red] '{profile}'. "
+            f"Valid profiles: {', '.join(sorted(profiles.keys()))}. Run [cyan]sentinel profiles[/cyan]."
+        )
+        raise typer.Exit(code=2)
+
     effective_profile = profile or ("deep_scan" if deep else "passive_standard")
-    if scope_file and scope_file.exists():
+    explicit_fields: set[str] = set()
+    if scope_file is not None:
+        if not scope_file.exists():
+            console.print(f"[bold red]ERROR:[/bold red] Scope file not found: {scope_file}")
+            raise typer.Exit(code=2)
         raw = yaml.safe_load(scope_file.read_text(encoding="utf-8")) or {}
+        if not isinstance(raw, dict):
+            console.print(f"[bold red]ERROR:[/bold red] Scope file must contain a YAML mapping: {scope_file}")
+            raise typer.Exit(code=2)
+        if target:
+            raw["target_url"] = target
+        if allow_localhost:
+            raw["allow_localhost"] = True
+        if no_ai:
+            raw["enable_ai_triage"] = False
+        explicit_fields = set(raw.keys())
         scope = ScopeConfig(**raw)
         if authorized:
             scope.written_authorization_confirmed = True
         if profile:
             scope.profile = profile
     else:
+        if not target:
+            console.print("[bold red]ERROR:[/bold red] Provide --target/-t or --scope-file.")
+            raise typer.Exit(code=2)
         host = (urlparse(target).hostname or "").lower()
         scope = ScopeConfig(
             target_url=target,
@@ -209,6 +203,9 @@ def scan(
             enable_ai_triage=not no_ai,
         )
 
+    if scope.profile in profiles:
+        scope = apply_scan_profile_defaults(scope, profiles[scope.profile], explicit_fields=explicit_fields)
+
     updates: dict[str, object] = {}
     is_deep = bool(deep or scope.profile == "deep_scan" or getattr(scope, "deep_scan", False))
     if "deep_scan" in ScopeConfig.model_fields and is_deep:
@@ -216,10 +213,10 @@ def scan(
     if "scan_modules" in ScopeConfig.model_fields:
         if selected_modules is not None:
             updates["scan_modules"] = selected_modules
-            if len(selected_modules) == len(SCAN_MODULE_CATALOG):
+            if len(selected_modules) == len(SCAN_MODULES):
                 updates["deep_scan"] = True
         elif is_deep:
-            updates["scan_modules"] = [str(m["id"]) for m in SCAN_MODULE_CATALOG]
+            updates["scan_modules"] = [str(m["id"]) for m in SCAN_MODULES]
     if updates:
         scope = scope.model_copy(update=updates)
 

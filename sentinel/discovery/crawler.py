@@ -409,7 +409,10 @@ class BoundedCrawler:
         parsed = urlparse(target_url)
         if parsed.scheme != "https":
             return
-        http_url = f"http://{parsed.hostname}{parsed.path or '/'}"
+        host = (parsed.hostname or "").lower()
+        bracketed_host = f"[{host}]" if ":" in host else host
+        port_part = f":{parsed.port}" if parsed.port and parsed.port != 443 else ""
+        http_url = f"http://{bracketed_host}{port_part}{parsed.path or '/'}"
         decision = self.guard.check_url(http_url, context="https_upgrade_check", record_block=False)
         if not decision.allowed or not await self.guard.acquire_request_slot(http_url):
             return

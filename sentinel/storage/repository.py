@@ -6,11 +6,12 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 
 from sentinel.checks.normalizer import compute_scan_summary
 from sentinel.models import AuditEvent, ReviewStatus, ScanRun
 from sentinel.storage.database import DatabaseManager, EvaluationRunORM, FindingReviewORM, ScanORM
+from sentinel.triage import TriageEngine
 
 
 class ScanRepository:
@@ -97,6 +98,7 @@ class ScanRepository:
             row = session.get(ScanORM, scan_id)
             if not row:
                 return False
+            session.execute(delete(FindingReviewORM).where(FindingReviewORM.scan_id == scan_id))
             session.delete(row)
             session.commit()
             return True
@@ -110,51 +112,63 @@ class ScanRepository:
         reviewer_notes: str,
         reviewed_by: str,
     ) -> ScanRun | None:
-        """Apply human-in-the-loop review decision, append immutable audit event, and recompute score."""
-        scan = self.get_scan(scan_id)
-        if not scan:
-            return None
-
-        target_finding = None
-        for f in scan.findings:
-            if f.finding_id == finding_id:
-                target_finding = f
-                break
-        if not target_finding:
-            return None
-
+        """Apply human-in-the-loop review decision atomically and recompute full scorecard."""
         now = datetime.now(UTC)
-        old_status = target_finding.status.value
-        target_finding.status = status
-        target_finding.reviewer_notes = reviewer_notes.strip()[:1000]
-        target_finding.reviewed_by = reviewed_by.strip()[:128] or "Human Reviewer"
-        target_finding.reviewed_at = now
-
-        scan.audit_logs.append(
-            AuditEvent(
-                stage="human_review",
-                event_type="finding_reviewed",
-                message=f"{target_finding.reviewed_by} changed {finding_id} status: {old_status} -> {status.value}",
-                details={
-                    "finding_id": finding_id,
-                    "old_status": old_status,
-                    "new_status": status.value,
-                    "notes_present": bool(target_finding.reviewer_notes),
-                },
-            )
-        )
-
-        # Recompute summary so marking a false_positive reflects immediately in posture score
-        scan.summary = compute_scan_summary(
-            scan.findings,
-            scan.assets,
-            requests_sent=scan.summary.requests_sent,
-            blocked_out_of_scope=scan.summary.blocked_out_of_scope,
-            prompt_injections=scan.prompt_injections,
-            executive_summary=scan.summary.executive_summary,
-        )
-
         with self.db.session() as session:
+            row = session.get(ScanORM, scan_id)
+            if not row:
+                return None
+
+            scan = ScanRun.model_validate_json(row.payload_json)
+            target_finding = None
+            for f in scan.findings:
+                if f.finding_id == finding_id:
+                    target_finding = f
+                    break
+            if not target_finding:
+                return None
+
+            old_status = target_finding.status.value
+            target_finding.status = status
+            target_finding.reviewer_notes = reviewer_notes.strip()[:1000]
+            target_finding.reviewed_by = reviewed_by.strip()[:128] or "Human Reviewer"
+            target_finding.reviewed_at = now
+
+            scan.audit_logs.append(
+                AuditEvent(
+                    stage="human_review",
+                    event_type="finding_reviewed",
+                    message=f"{target_finding.reviewed_by} changed {finding_id} status: {old_status} -> {status.value}",
+                    details={
+                        "finding_id": finding_id,
+                        "old_status": old_status,
+                        "new_status": status.value,
+                        "notes_present": bool(target_finding.reviewer_notes),
+                    },
+                )
+            )
+
+            # Recompute summary with ALL optional context fields so passed_controls stay intact
+            scan.summary = compute_scan_summary(
+                scan.findings,
+                scan.assets,
+                requests_sent=scan.summary.requests_sent,
+                blocked_out_of_scope=scan.summary.blocked_out_of_scope,
+                prompt_injections=scan.prompt_injections,
+                executive_summary=scan.summary.executive_summary,
+                tls_info=scan.tls_info,
+                dns_posture=scan.dns_posture,
+                redirect_graph=scan.redirect_graph,
+                deep_intel=scan.deep_intel,
+            )
+            try:
+                triage = TriageEngine()
+                scan.summary.executive_summary = triage.synthesize_executive_summary(
+                    scan.scope.target_url, scan.findings, scan.summary
+                )
+            except Exception:
+                pass
+
             session.add(
                 FindingReviewORM(
                     scan_id=scan_id,
@@ -166,10 +180,17 @@ class ScanRepository:
                     reviewed_at=now,
                 )
             )
+            row.status = scan.status
+            row.security_score = scan.summary.security_score
+            row.grade = scan.summary.grade
+            row.total_findings = scan.summary.total_findings
+            row.assets_discovered = scan.summary.assets_discovered
+            row.prompt_injections_neutralized = scan.summary.prompt_injections_neutralized
+            row.ai_provider = scan.ai_provider
+            row.completed_at = scan.completed_at
+            row.payload_json = scan.model_dump_json()
             session.commit()
-
-        self.save_scan(scan)
-        return scan
+            return scan
 
     def save_evaluation(self, eval_id: str, results: dict[str, Any]) -> None:
         metrics = results.get("metrics", {})

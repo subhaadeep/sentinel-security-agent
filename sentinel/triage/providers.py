@@ -11,6 +11,7 @@ Supported providers:
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -19,6 +20,8 @@ import httpx
 
 from sentinel.config import Settings
 from sentinel.models import Finding, UncertaintyLabel
+
+logger = logging.getLogger("sentinel.triage.providers")
 
 SYSTEM_PROMPT = """You are Sentinel's constrained security triage assistant.
 STRICT SAFETY RULES:
@@ -209,12 +212,10 @@ async def call_llm_provider(
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as client:
             if provider == "gemini" and settings.gemini_api_key:
-                url = (
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                    f"?key={settings.gemini_api_key}"
-                )
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                 resp = await client.post(
                     url,
+                    headers={"x-goog-api-key": settings.gemini_api_key},
                     json={
                         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -282,9 +283,16 @@ async def call_llm_provider(
                 text = resp.json()["message"]["content"]
                 return _extract_json_object(text), (time.perf_counter() - t0) * 1000.0, provider, model
 
-    except Exception:
-        # Resilient fallback ensures scans never fail due to external API outage
-        pass
+    except Exception as exc:
+        # Resilient fallback ensures scans never fail due to external API outage, while logging cause
+        logger.warning(
+            "LLM provider '%s' (model='%s') failed for %s (%s: %s); falling back to deterministic baseline.",
+            provider,
+            model,
+            finding.finding_id,
+            exc.__class__.__name__,
+            exc,
+        )
 
     fallback = deterministic_triage(finding, sanitized_evidence)
     return (

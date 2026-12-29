@@ -167,3 +167,41 @@ def load_scan_profiles() -> dict[str, dict[str, Any]]:
     with profiles_path.open("r", encoding="utf-8") as fh:
         raw = yaml.safe_load(fh) or {}
     return raw.get("profiles", {})
+
+
+_PROFILE_OVERRIDABLE_FIELDS = (
+    "max_pages",
+    "max_depth",
+    "max_requests",
+    "rate_limit_rps",
+    "concurrency",
+    "timeout_seconds",
+    "max_response_bytes",
+    "follow_redirects",
+    "max_redirects",
+    "check_dns_posture",
+    "check_well_known",
+    "deep_scan",
+    "scan_modules",
+)
+
+
+def apply_scan_profile_defaults(
+    scope: Any,
+    profile_cfg: dict[str, Any],
+    *,
+    explicit_fields: set[str] | None = None,
+) -> Any:
+    """Apply safe profile defaults onto a ScopeConfig for fields the caller did not override.
+
+    Security note: allow_localhost is NEVER escalated automatically from a profile.
+    """
+    provided = set(explicit_fields if explicit_fields is not None else getattr(scope, "model_fields_set", set()))
+    updates: dict[str, Any] = {}
+    for field_name in _PROFILE_OVERRIDABLE_FIELDS:
+        if field_name in provided:
+            continue
+        if field_name in profile_cfg and profile_cfg[field_name] is not None:
+            val = profile_cfg[field_name]
+            updates[field_name] = list(val) if isinstance(val, list) else val
+    return scope.model_copy(update=updates) if updates else scope

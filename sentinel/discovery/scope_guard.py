@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import re
+import socket
 import time
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlparse, urlunparse
 
 from sentinel.models import AuditEvent, ScopeConfig
+
+_NON_CANONICAL_NUMERIC_LABEL_RE = re.compile(r"^(?:0[xX][0-9a-fA-F]+|[0-9]+)$")
 
 ALWAYS_BLOCKED_NETWORKS = [
     ipaddress.ip_network("169.254.0.0/16"),  # AWS/GCP/Azure metadata & link-local
@@ -21,6 +25,8 @@ ALWAYS_BLOCKED_NETWORKS = [
     ipaddress.ip_network("0.0.0.0/8"),  # Unspecified
     ipaddress.ip_network("224.0.0.0/4"),  # Multicast
     ipaddress.ip_network("240.0.0.0/4"),  # Reserved
+    ipaddress.ip_network("::/128"),  # IPv6 unspecified
+    ipaddress.ip_network("ff00::/8"),  # IPv6 multicast
 ]
 
 PRIVATE_NON_LOOPBACK_NETWORKS = [
@@ -47,17 +53,13 @@ def normalize_url(url: str) -> str:
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower().rstrip(".")
     port = parsed.port
+    bracketed_host = f"[{host}]" if ":" in host else host
 
-    # Strip default ports
-    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
-        netloc = host
-    elif port:
-        if ":" in host:  # IPv6 literal
-            netloc = f"[{host}]:{port}"
-        else:
-            netloc = f"{host}:{port}"
+    # Strip default ports while always bracketing IPv6 literals
+    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443) or not port:
+        netloc = bracketed_host
     else:
-        netloc = host
+        netloc = f"{bracketed_host}:{port}"
 
     path = parsed.path or "/"
     # Collapse duplicate slashes inside path
@@ -82,6 +84,7 @@ class ScopeGuard:
         self.audit_events: list[AuditEvent] = []
         self._last_request_ts = 0.0
         self._rate_lock = asyncio.Lock()
+        self._dns_cache: dict[str, str | None] = {}
 
         self._record_audit(
             "scope_initialized",
@@ -124,21 +127,17 @@ class ScopeGuard:
                 "approval before running Sentinel against any target."
             )
 
-    def _check_ip_safety(self, host: str) -> str | None:
-        """Reject metadata/link-local/private IPs; allow loopback only when allow_localhost=True."""
-        if host in ("localhost", "localhost.localdomain"):
-            if not self.config.allow_localhost:
-                return "Localhost scanning is disabled by scope policy (allow_localhost=False)"
-            return None
+    def _validate_ip_object(self, ip: ipaddress.IPv4Address | ipaddress.IPv6Address, *, source_host: str) -> str | None:
+        """Validate a parsed IP object (unwrapping IPv4-mapped IPv6 literals first)."""
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
 
-        try:
-            ip = ipaddress.ip_address(host.strip("[]"))
-        except ValueError:
-            return None  # Domain name, not raw IP literal
+        if ip.is_unspecified:
+            return f"Blocked unspecified IP address: {ip} (host '{source_host}')"
 
         for net in ALWAYS_BLOCKED_NETWORKS:
             if ip in net:
-                return f"Blocked unsafe/metadata/reserved IP address: {ip}"
+                return f"Blocked unsafe/metadata/reserved IP address: {ip} (host '{source_host}')"
 
         if ip.is_loopback:
             if not self.config.allow_localhost:
@@ -147,9 +146,57 @@ class ScopeGuard:
 
         for net in PRIVATE_NON_LOOPBACK_NETWORKS:
             if ip in net:
-                return f"Private internal network IP {ip} blocked by SSRF guard"
+                return f"Private internal network IP {ip} blocked by SSRF guard (host '{source_host}')"
 
         return None
+
+    def _is_non_canonical_numeric_host(self, host: str) -> bool:
+        """Detect decimal, hex, octal, or short-form numeric IPv4 encodings (e.g. 2130706433, 0x7f000001)."""
+        cleaned = host.strip("[]").rstrip(".")
+        if not cleaned:
+            return False
+        labels = cleaned.split(".")
+        return all(bool(_NON_CANONICAL_NUMERIC_LABEL_RE.match(lbl)) for lbl in labels)
+
+    def _check_ip_safety(self, host: str) -> str | None:
+        """Reject metadata/link-local/private/unspecified/non-canonical IPs and unsafe DNS resolutions."""
+        lowered = host.strip("[]").lower().rstrip(".")
+        if lowered in ("localhost", "localhost.localdomain"):
+            if not self.config.allow_localhost:
+                return "Localhost scanning is disabled by scope policy (allow_localhost=False)"
+            return None
+
+        try:
+            ip = ipaddress.ip_address(lowered)
+        except ValueError:
+            if self._is_non_canonical_numeric_host(lowered):
+                return f"Blocked non-canonical numeric IP host '{host}'"
+            # Domain name: perform pre-flight DNS resolution when allow_localhost=False
+            if not self.config.allow_localhost:
+                if lowered in self._dns_cache:
+                    return self._dns_cache[lowered]
+                err: str | None = None
+                try:
+                    infos = socket.getaddrinfo(lowered, None, type=socket.SOCK_STREAM)
+                except (socket.gaierror, OSError):
+                    infos = []
+                for info in infos:
+                    sockaddr = info[4]
+                    if not sockaddr:
+                        continue
+                    addr_str = str(sockaddr[0]).split("%", 1)[0]
+                    try:
+                        resolved_ip = ipaddress.ip_address(addr_str)
+                    except ValueError:
+                        continue
+                    err = self._validate_ip_object(resolved_ip, source_host=lowered)
+                    if err:
+                        break
+                self._dns_cache[lowered] = err
+                return err
+            return None
+
+        return self._validate_ip_object(ip, source_host=lowered)
 
     def _host_in_allowlist(self, host: str) -> bool:
         if host in self.allowed_domains:
