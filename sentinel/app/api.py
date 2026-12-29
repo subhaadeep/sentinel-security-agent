@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 import os
+import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,13 +19,13 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from fixtures.dojo_app import create_dojo_app
 from sentinel import __version__
-from sentinel.config import get_settings, load_scan_profiles
+from sentinel.config import apply_scan_profile_defaults, get_settings, load_scan_profiles
 from sentinel.evaluation import run_full_evaluation
-from sentinel.models import ReviewStatus, ScopeConfig
+from sentinel.models import SCAN_MODULES, VALID_SCAN_MODULE_IDS, ReviewStatus, ScopeConfig
 from sentinel.pipeline import SentinelPipeline
 from sentinel.reporting import (
     compare_scans,
@@ -39,92 +40,6 @@ from sentinel.triage import PromptGuard
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 logger = logging.getLogger("sentinel.api")
-
-SCAN_MODULES: list[dict[str, Any]] = [
-    {
-        "id": "tls_crypto",
-        "name": "TLS & Cryptographic Posture",
-        "category": "Transport Security",
-        "description": "Evaluates HTTPS enforcement, TLS protocol version, cipher suite, X.509 certificate validity/expiry, public key algorithm & bit strength, signature hash, ALPN negotiation, and composite TLS grade.",
-        "checks": ["TLS-001", "TLS-002", "TLS-003", "TLS-004", "TLS-005", "TLS-006"],
-        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "headers_csp",
-        "name": "HTTP Security Headers & Deep CSP AST",
-        "category": "Browser Defense",
-        "description": "Audits HSTS, clickjacking defenses, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cache-Control, and parses Content-Security-Policy directives via AST inspection.",
-        "checks": [
-            "WEB-HEADER-001",
-            "WEB-HEADER-002",
-            "WEB-HEADER-003",
-            "WEB-HEADER-004",
-            "WEB-HEADER-005",
-            "WEB-HEADER-006",
-            "WEB-HEADER-007",
-            "WEB-HEADER-008",
-        ],
-        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "cookies_cors",
-        "name": "Session Cookies, Redirects & CORS Probes",
-        "category": "Session & Access",
-        "description": "Checks HttpOnly/Secure/SameSite/__Host- cookie attributes (values redacted), out-of-scope or protocol-downgrade redirects, and passive CORS origin reflection policies.",
-        "checks": ["COOKIE-001", "COOKIE-002", "COOKIE-003", "COOKIE-004", "REDIR-001", "REDIR-002", "REDIR-003", "CORS-001", "CORS-002"],
-        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "tech_supply_chain",
-        "name": "Tech Stack, WAF/CDN, JS Secrets & DOM Sinks",
-        "category": "Supply Chain & Intel",
-        "description": "Fingerprints web servers, frameworks, WAF/CDN edges, and outdated JS libraries; inspects bounded first-party JS bundles for redacted secrets, internal route strings, and risky DOM sinks.",
-        "checks": ["TECH-001", "TECH-002", "TECH-003", "TECH-004"],
-        "default_profiles": ["passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "sensitive_exposure",
-        "name": "Exposed Files & Diagnostic Artifacts",
-        "category": "Exposure Hygiene",
-        "description": "Signature-verified, read-only probes for exposed .git/HEAD, .env (values redacted), actuator/debug endpoints, JS source maps, .DS_Store/directory listings, and OIDC/JWKS metadata — eliminating SPA HTML 200 false positives.",
-        "checks": ["EXPOSURE-001", "EXPOSURE-002", "EXPOSURE-003", "EXPOSURE-004", "EXPOSURE-005", "EXPOSURE-006"],
-        "default_profiles": ["deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "api_surface",
-        "name": "API Surface, OpenAPI & GraphQL Probes",
-        "category": "API Security",
-        "description": "Read-only OPTIONS method audit, passive CORS reflection & null-origin tests, signature-verified OpenAPI/Swagger discovery, GET GraphQL __typename probe, verbose error headers, and rate-limit posture.",
-        "checks": ["API-001", "API-002", "API-003", "API-004", "API-005", "API-006"],
-        "default_profiles": ["api_surface", "deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "dns_email_infra",
-        "name": "DNS Email Auth & CT Subdomains",
-        "category": "Infrastructure & Trust",
-        "description": "Inspects SPF (including permissive +all/?all), DMARC enforcement, CAA, DNSSEC (DNSKEY/DS), MTA-STS, MX/NS records, and read-only Certificate Transparency (crt.sh) subdomain enumeration in Deep Scan mode.",
-        "checks": ["DNS-001", "DNS-002", "DNS-003", "DNS-004", "DNS-005", "DNS-006"],
-        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "deep_scan"],
-        "destructive": False,
-    },
-    {
-        "id": "content_secrets",
-        "name": "HTML/DOM Hygiene, SRI, Forms & Embedded Secrets",
-        "category": "Client Hygiene",
-        "description": "Checks mixed content, Subresource Integrity (SRI) on third-party scripts, insecure password forms, CSRF token heuristics, reverse tabnabbing, banner leakage, security.txt, and redacted HTML debug/secret leaks.",
-        "checks": ["DOM-001", "DOM-002", "DOM-003", "DOM-004", "DOM-005", "INFO-001", "INFO-002", "INFO-003", "INFO-004", "INFO-005"],
-        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
-        "destructive": False,
-    },
-]
-
-VALID_SCAN_MODULE_IDS = frozenset(mod["id"] for mod in SCAN_MODULES)
 
 
 def _apply_module_options(
@@ -178,9 +93,10 @@ def _build_dojo_scope(
     operator: str,
     approver: str,
     authorization_reference: str,
+    deep_scan: bool = False,
 ) -> ScopeConfig:
     label = "VULNERABLE" if mode == "vulnerable" else "REMEDIATED"
-    return ScopeConfig(
+    scope = ScopeConfig(
         target_url="http://127.0.0.1:8099/",
         allowed_domains=["127.0.0.1"],
         excluded_paths=["/logout", "/delete"],
@@ -189,7 +105,7 @@ def _build_dojo_scope(
         profile="lab_controlled",
         max_pages=25,
         max_depth=2,
-        max_requests=80,
+        max_requests=140 if deep_scan else 80,
         rate_limit_rps=80.0,
         timeout_seconds=4.0,
         max_response_bytes=524_288,
@@ -197,6 +113,7 @@ def _build_dojo_scope(
         max_redirects=5,
         check_dns_posture=False,
         check_well_known=True,
+        deep_scan=deep_scan,
         written_authorization_confirmed=True,
         engagement_id=f"SENTINEL-DOJO-{label}",
         operator=operator,
@@ -204,6 +121,9 @@ def _build_dojo_scope(
         authorization_reference=authorization_reference,
         enable_ai_triage=True,
     )
+    if deep_scan:
+        return _apply_module_options(scope, deep_scan=True)
+    return scope
 
 
 class ReviewUpdateRequest(BaseModel):
@@ -235,9 +155,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
     repo = ScanRepository(db)
     prompt_guard = PromptGuard()
 
-    # In-memory registry of active scan SSE event queues
+    # In-memory registry of active scan SSE event queues and background tasks
     scan_streams: dict[str, list[asyncio.Queue]] = {}
     scan_history_events: dict[str, list[dict[str, Any]]] = {}
+    active_scan_ids: set[str] = set()
+    background_tasks: set[asyncio.Task[Any]] = set()
     is_serverless = bool(os.environ.get("VERCEL"))
     auto_seed_state = {"auto_seeded": False, "checked": False}
     seed_lock = asyncio.Lock()
@@ -262,6 +184,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         operator="Sentinel Auto-Seed",
                         approver="Built-in Controlled Lab (Sentinel Dojo)",
                         authorization_reference="Auto-seeded demo baseline (vulnerable mode)",
+                        deep_scan=True,
                     ),
                     scan_id="DOJO-BASELINE-VULN",
                 )
@@ -277,6 +200,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         operator="Sentinel Auto-Seed",
                         approver="Built-in Controlled Lab (Sentinel Dojo)",
                         authorization_reference="Auto-seeded demo retest (remediated mode)",
+                        deep_scan=True,
                     ),
                     scan_id="DOJO-RETEST-FIXED",
                 )
@@ -325,6 +249,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         transport: httpx.AsyncBaseTransport | None = None,
         extra_findings: list | None = None,
     ) -> None:
+        active_scan_ids.add(scan_id)
         pipeline = SentinelPipeline(settings=settings, transport=transport)
         try:
             scan = await pipeline.run(
@@ -337,6 +262,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         except Exception as exc:
             await _broadcast(scan_id, {"type": "scan_error", "scan_id": scan_id, "error": str(exc)})
         finally:
+            active_scan_ids.discard(scan_id)
             await _broadcast(scan_id, {"type": "stream_end", "scan_id": scan_id})
 
     # --- Health & System Meta ---
@@ -393,6 +319,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.get("/api/scans/{scan_id}")
     async def get_scan(scan_id: str):
+        await _seed_demo_scans_if_empty()
         scan = repo.get_scan(scan_id)
         if not scan:
             raise HTTPException(status_code=404, detail=f"Scan '{scan_id}' not found.")
@@ -400,13 +327,16 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @app.delete("/api/scans/{scan_id}")
     async def delete_scan(scan_id: str):
+        await _seed_demo_scans_if_empty()
         if not repo.delete_scan(scan_id):
             raise HTTPException(status_code=404, detail=f"Scan '{scan_id}' not found.")
+        scan_history_events.pop(scan_id, None)
         return {"deleted": True, "scan_id": scan_id}
 
     @app.post("/api/scans/{scan_id}/rescore")
     async def rescore_scan(scan_id: str):
         """Recompute a stored scan's summary scorecard using the active rubric."""
+        await _seed_demo_scans_if_empty()
         scan = repo.get_scan(scan_id)
         if not scan:
             raise HTTPException(status_code=404, detail=f"Scan '{scan_id}' not found.")
@@ -426,6 +356,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             "tls_info": scan.tls_info,
             "dns_posture": scan.dns_posture,
             "redirect_graph": scan.redirect_graph,
+            "deep_intel": scan.deep_intel,
         }
         for key, value in optional_context.items():
             if accepts_var_kw or key in sig_params:
@@ -450,20 +381,38 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 status_code=403,
                 detail="Written authorization confirmation is mandatory before launching a scan.",
             )
-        # Apply profile defaults if target matches a known profile
+        # Validate profile strictly and apply profile defaults for non-overridden fields
         profiles = load_scan_profiles()
-        if scope.profile in profiles and not scope.allowed_domains:
+        if scope.profile not in profiles:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Unknown scan profile '{scope.profile}'. "
+                    f"Valid profiles: {', '.join(sorted(profiles.keys()))}."
+                ),
+            )
+        explicit_fields = set(scope.model_fields_set)
+        profile_cfg = profiles[scope.profile]
+        scope = apply_scan_profile_defaults(scope, profile_cfg, explicit_fields=explicit_fields)
+        if not scope.allowed_domains:
             host = (urlparse(scope.target_url).hostname or "").lower()
             if host:
                 scope.allowed_domains = [host]
 
+        req_deep = bool(getattr(scope, "deep_scan", False) or scope.profile == "deep_scan")
+        explicit_modules = scope.scan_modules if "scan_modules" in explicit_fields else list(scope.scan_modules)
+        apply_modules = (
+            explicit_modules
+            if ("scan_modules" in explicit_fields or ("scan_modules" in profile_cfg and not req_deep))
+            else None
+        )
         scope = _apply_module_options(
             scope,
-            deep_scan=bool(getattr(scope, "deep_scan", False) or scope.profile == "deep_scan"),
-            scan_modules=getattr(scope, "scan_modules", None),
+            deep_scan=req_deep,
+            scan_modules=apply_modules,
         )
 
-        scan_id = f"SCN-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{abs(hash(scope.target_url + str(datetime.now().timestamp()))) % 100000:05d}"
+        scan_id = f"SCN-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6].upper()}"
 
         if wait or is_serverless:
             if is_serverless:
@@ -478,7 +427,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
             repo.save_scan(scan)
             return scan.model_dump(mode="json")
 
-        asyncio.create_task(_run_scan_background(scan_id, scope))
+        task = asyncio.create_task(_run_scan_background(scan_id, scope))
+        background_tasks.add(task)
+        task.add_done_callback(background_tasks.discard)
         return {"scan_id": scan_id, "status": "running", "stream_url": f"/api/scans/{scan_id}/stream"}
 
     @app.post("/api/scans/dojo")
@@ -492,6 +443,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             operator=req.operator,
             approver="Built-in Controlled Lab (Sentinel Dojo)",
             authorization_reference=f"Local synthetic test target ({label} mode)",
+            deep_scan=req.deep_scan,
         )
         scope.enable_ai_triage = req.enable_ai_triage
         scope = _apply_module_options(
@@ -510,7 +462,9 @@ def create_app(database_url: str | None = None) -> FastAPI:
             repo.save_scan(scan)
             return scan.model_dump(mode="json")
 
-        asyncio.create_task(_run_scan_background(scan_id, scope, transport=transport))
+        task = asyncio.create_task(_run_scan_background(scan_id, scope, transport=transport))
+        background_tasks.add(task)
+        task.add_done_callback(background_tasks.discard)
         return {"scan_id": scan_id, "mode": req.mode, "status": "running", "stream_url": f"/api/scans/{scan_id}/stream"}
 
     @app.get("/api/scans/{scan_id}/stream")
@@ -530,6 +484,15 @@ def create_app(database_url: str | None = None) -> FastAPI:
                         finished = True
                 if finished:
                     return
+                if not past and scan_id not in active_scan_ids:
+                    existing = repo.get_scan(scan_id)
+                    if existing:
+                        yield f"data: {json.dumps({'type': 'scan_completed', 'scan_id': scan_id, 'status': existing.status, 'score': existing.summary.security_score, 'grade': existing.summary.grade})}\n\n"
+                        yield f"data: {json.dumps({'type': 'stream_end', 'scan_id': scan_id})}\n\n"
+                    else:
+                        yield f"data: {json.dumps({'type': 'scan_error', 'scan_id': scan_id, 'error': 'Scan not found or no longer active.'})}\n\n"
+                        yield f"data: {json.dumps({'type': 'stream_end', 'scan_id': scan_id})}\n\n"
+                    return
                 while True:
                     try:
                         ev = await asyncio.wait_for(q.get(), timeout=25.0)
@@ -547,6 +510,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # --- Human-in-the-Loop Finding Review ---
     @app.patch("/api/scans/{scan_id}/findings/{finding_id}/review")
     async def review_finding(scan_id: str, finding_id: str, req: ReviewUpdateRequest):
+        await _seed_demo_scans_if_empty()
         updated = repo.update_finding_review(
             scan_id,
             finding_id,
@@ -561,6 +525,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # --- Retest Diff Comparison ---
     @app.get("/api/compare")
     async def compare_two_scans(baseline_id: str = Query(...), retest_id: str = Query(...)):
+        await _seed_demo_scans_if_empty()
         b_scan = repo.get_scan(baseline_id)
         r_scan = repo.get_scan(retest_id)
         if not b_scan or not r_scan:
@@ -571,6 +536,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # --- Report Exports ---
     @app.get("/api/scans/{scan_id}/export/{fmt}")
     async def export_report(scan_id: str, fmt: str):
+        await _seed_demo_scans_if_empty()
         scan = repo.get_scan(scan_id)
         if not scan:
             raise HTTPException(status_code=404, detail="Scan not found.")
@@ -610,7 +576,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc}") from exc
 
-        zap_findings = parse_zap_baseline_json(payload)
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="ZAP JSON payload must be a JSON object.")
+
+        try:
+            zap_findings = parse_zap_baseline_json(payload)
+        except (ValueError, TypeError, KeyError, ValidationError) as exc:
+            raise HTTPException(status_code=400, detail=f"Malformed OWASP ZAP JSON structure: {exc}") from exc
         if not zap_findings:
             raise HTTPException(status_code=400, detail="No OWASP ZAP alerts found in uploaded report.")
 
@@ -621,17 +593,23 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
         first_asset = zap_findings[0].asset
         parsed_asset = urlparse(first_asset)
-        target = f"{parsed_asset.scheme or 'https'}://{parsed_asset.netloc or 'imported.target'}/"
-        scope = ScopeConfig(
-            target_url=target,
-            allowed_domains=[parsed_asset.hostname or "imported.target"],
-            allow_localhost=True,
-            written_authorization_confirmed=True,
-            engagement_id="ZAP-IMPORT",
-            operator="ZAP Baseline Import",
-            approver="Human Reviewer",
-            authorization_reference=f"Imported OWASP ZAP JSON ({file.filename})",
-        )
+        scheme = parsed_asset.scheme if parsed_asset.scheme in ("http", "https") else "https"
+        netloc = parsed_asset.netloc or "imported.target"
+        hostname = parsed_asset.hostname or "imported.target"
+        target = f"{scheme}://{netloc}/"
+        try:
+            scope = ScopeConfig(
+                target_url=target,
+                allowed_domains=[hostname],
+                allow_localhost=True,
+                written_authorization_confirmed=True,
+                engagement_id="ZAP-IMPORT",
+                operator="ZAP Baseline Import",
+                approver="Human Reviewer",
+                authorization_reference=f"Imported OWASP ZAP JSON ({file.filename})",
+            )
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid target URL in ZAP report: {exc}") from exc
         normalized = normalize_and_deduplicate(zap_findings)
         triage = TriageEngine(settings=settings)
         triaged, audits, prov, mod = await triage.triage_findings(normalized)
@@ -639,7 +617,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             triaged, [], requests_sent=0, blocked_out_of_scope=0, prompt_injections=[]
         )
         summary.executive_summary = triage.synthesize_executive_summary(target, triaged, summary)
-        scan_id = f"ZAP-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
+        scan_id = f"ZAP-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6].upper()}"
         scan = ScanRun(
             scan_id=scan_id,
             status="completed",
@@ -672,6 +650,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # --- Quantitative Evaluation Harness ---
     @app.get("/api/evaluation/latest")
     async def get_latest_evaluation():
+        await _seed_demo_scans_if_empty()
         latest = repo.get_latest_evaluation()
         return {"evaluation": latest}
 
@@ -696,9 +675,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
         async def serve_spa(full_path: str):
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404, detail="API endpoint not found")
-            candidate = STATIC_DIR / full_path
-            if full_path and candidate.is_file():
-                return FileResponse(candidate)
+            if full_path:
+                static_root = STATIC_DIR.resolve()
+                candidate = (STATIC_DIR / full_path).resolve()
+                if not candidate.is_relative_to(static_root):
+                    raise HTTPException(status_code=404, detail="Not found")
+                if candidate.is_file():
+                    return FileResponse(candidate)
             return HTMLResponse((STATIC_DIR / "index.html").read_text(encoding="utf-8"))
 
     return app

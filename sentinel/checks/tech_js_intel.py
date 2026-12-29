@@ -66,38 +66,41 @@ def _parse_ver(version: str | None) -> tuple[int, ...] | None:
 
 
 def _is_outdated_tech(name: str, version: str | None) -> tuple[Severity, str] | None:
+    """Flag outdated/EOL versions without false-positiving patch-missing major.minor strings."""
     ver = _parse_ver(version)
     if ver is None:
         return None
     low = name.lower()
 
     if low == "apache":
-        if ver < (2, 4, 51):
+        # Patch-level CVE threshold (2.4.51) requires patch version to avoid FP on "Apache/2.4"
+        if ver[:2] < (2, 4) or (len(ver) >= 3 and ver < (2, 4, 51)):
             return (Severity.MEDIUM, f"Apache {version} is outdated (< 2.4.51; known path traversal CVEs in 2.4.49/2.4.50).")
     elif low == "nginx":
-        if ver < (1, 24):
+        if len(ver) >= 2 and ver < (1, 24):
             return (Severity.LOW, f"nginx {version} is an older/EOL branch (< 1.24).")
     elif low == "php":
-        if ver < (8, 1):
+        if len(ver) >= 2 and ver < (8, 1):
             return (Severity.MEDIUM, f"PHP {version} is end-of-life (< 8.1).")
     elif low == "express":
-        if ver < (4, 18):
+        if len(ver) >= 2 and ver < (4, 18):
             return (Severity.LOW, f"Express {version} is outdated (< 4.18).")
     elif low == "jquery":
         if ver < (3, 0):
             return (Severity.MEDIUM, f"jQuery {version} is end-of-life (1.x/2.x contain known XSS CVEs).")
-        if ver < (3, 5):
+        if len(ver) >= 2 and ver < (3, 5):
             return (Severity.LOW, f"jQuery {version} is outdated (< 3.5.0).")
     elif low == "bootstrap":
         if ver < (4, 0):
             return (Severity.LOW, f"Bootstrap {version} (3.x) is end-of-life.")
-        if ver < (4, 6):
+        if len(ver) >= 2 and ver < (4, 6):
             return (Severity.LOW, f"Bootstrap {version} is outdated (< 4.6.0).")
     elif low == "angularjs":
         if ver < (2, 0):
             return (Severity.MEDIUM, f"AngularJS {version} (1.x) is end-of-life since Dec 2021.")
     elif low == "lodash":
-        if ver <= (4, 17, 15):
+        # Patch-level CVE threshold (4.17.15) requires patch version to avoid FP on "Lodash/4.17"
+        if ver[:2] < (4, 17) or (len(ver) >= 3 and ver <= (4, 17, 15)):
             return (Severity.MEDIUM, f"Lodash {version} is vulnerable to prototype pollution (<= 4.17.15).")
     return None
 
@@ -350,11 +353,22 @@ def _scan_js_bundle_content(
             )
         )
 
-    # TECH-004: Risky client-side DOM sink heuristics (manual_verification flagged)
+    # TECH-004: Risky client-side DOM sink heuristics (manual_verification flagged; reduce framework boilerplate noise)
+    bundle_name = urlparse(bundle_url).path.rsplit("/", 1)[-1].lower()
+    is_framework_vendor_bundle = any(
+        marker in bundle_name for marker in ("react-dom", "webpack-runtime", "webpack.", "polyfills")
+    )
+    is_react_internals = (
+        "__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED" in js_text
+        or "react.element" in js_text
+    )
     sinks_hit: list[str] = []
-    for sink_name, pat in _DOM_SINK_PATTERNS:
-        if pat.search(js_text):
-            sinks_hit.append(sink_name)
+    if not is_framework_vendor_bundle:
+        for sink_name, pat in _DOM_SINK_PATTERNS:
+            if sink_name == "dangerouslySetInnerHTML" and is_react_internals:
+                continue
+            if pat.search(js_text):
+                sinks_hit.append(sink_name)
     if sinks_hit:
         findings.append(
             Finding(

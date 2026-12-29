@@ -30,6 +30,7 @@ def export_json_dict(scan: ScanRun) -> dict[str, Any]:
         "summary": scan.summary.model_dump(mode="json"),
         "tls_info": scan.tls_info.model_dump(mode="json") if scan.tls_info else None,
         "dns_posture": scan.dns_posture,
+        "deep_intel": scan.deep_intel.model_dump(mode="json"),
         "assets": [a.model_dump(mode="json", exclude={"body_excerpt"}) for a in scan.assets],
         "blocked_urls": scan.blocked_urls,
         "redirect_graph": [h.model_dump(mode="json") for h in scan.redirect_graph],

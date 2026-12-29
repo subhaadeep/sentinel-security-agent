@@ -99,6 +99,28 @@ def _is_sibling_or_first_party_host(page_host: str, resource_host: str) -> bool:
     return bool(p_tokens & r_tokens)
 
 
+def _redact_comment_leak(label: str, snippet: str) -> str:
+    """Strictly redact sensitive values in HTML comment matches (never leak raw secrets)."""
+    if label == "aws_key_pattern":
+        if len(snippet) <= 8:
+            return "<redacted>"
+        return f"{snippet[:4]}****{snippet[-2:]}"
+    if label in ("hardcoded_password_hint", "potential_api_key_or_token"):
+        sep_match = re.search(r"[:=]", snippet)
+        if sep_match:
+            key_name = snippet[: sep_match.start()].strip()
+            sep = sep_match.group(0)
+            val = snippet[sep_match.end() :].strip().strip("'\"")
+            return f"{key_name}{sep}<redacted:{len(val)}chars>"
+        # Handle 'bearer <token>' style without = or :
+        parts = snippet.split(None, 1)
+        if len(parts) == 2:
+            return f"{parts[0]} <redacted:{len(parts[1])}chars>"
+        return "<redacted>"
+    # internal_debug_leak: preserve non-secret signature label only
+    return snippet[:32] + ("...[truncated]" if len(snippet) > 32 else "")
+
+
 def run_content_dom_checks(
     assets: list[AssetRecord],
     *,
@@ -285,8 +307,15 @@ def run_content_dom_checks(
         # 4. External target="_blank" without rel="noopener"
         unsafe_blank_links: list[str] = []
         for a in soup.find_all("a", target="_blank", href=True):
-            href = urljoin(asset.final_url, (a.get("href") or "").strip())
-            if (urlparse(href).hostname or "").lower() != page_host:
+            raw_href = (a.get("href") or "").strip()
+            if raw_href.lower().startswith(("mailto:", "tel:", "javascript:", "data:")):
+                continue
+            href = urljoin(asset.final_url, raw_href)
+            parsed_href = urlparse(href)
+            if parsed_href.scheme not in ("http", "https"):
+                continue
+            href_host = (parsed_href.hostname or "").lower()
+            if href_host and href_host != page_host:
                 rels = {r.lower() for r in (a.get("rel") or [])}
                 if "noopener" not in rels and "noreferrer" not in rels:
                     unsafe_blank_links.append(href[:160])
@@ -319,9 +348,8 @@ def run_content_dom_checks(
             for label, rx in SECRET_COMMENT_PATTERNS:
                 m = rx.search(comment)
                 if m:
-                    # Data minimization: redact value after delimiter while proving match
-                    snippet = m.group(0)
-                    redacted = snippet[:18] + "...[REDACTED]" if len(snippet) > 18 else snippet
+                    # Data minimization: strictly mask secrets and values after delimiters
+                    redacted = _redact_comment_leak(label, m.group(0))
                     leaks.append({"pattern": label, "redacted_match": redacted})
         if leaks:
             findings.append(

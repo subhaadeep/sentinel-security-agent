@@ -178,7 +178,10 @@ def _verify_diagnostic_signature(path: str, content_type: str, text: str) -> str
                 and payload.get("status") in {"UP", "DOWN", "OUT_OF_SERVICE", "UNKNOWN"}
                 and len(payload) <= 10
             ):
-                return f"spring_actuator_health:{payload.get('status')}"
+                # Minimal public liveness probe ({"status": "UP"}) discloses no sensitive internals
+                if set(payload.keys()) <= {"status", "groups"}:
+                    return None
+                return f"spring_actuator_health_details:{payload.get('status')}"
         except (ValueError, TypeError):
             return None
         return None
@@ -293,7 +296,10 @@ async def run_exposure_hygiene_checks(
                 and "xml" not in ct.lower()
             ):
                 env_keys, env_previews = _redact_env_keys(text)
-                if env_keys:
+                has_sensitive_env_key = any(
+                    any(tok in k for tok in _SENSITIVE_ENV_KEY_TOKENS) for k in env_keys
+                )
+                if len(env_keys) >= 2 or has_sensitive_env_key:
                     findings.append(
                         Finding(
                             finding_id="TMP",

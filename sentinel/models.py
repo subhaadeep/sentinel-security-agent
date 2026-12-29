@@ -86,6 +86,92 @@ ALL_SCAN_MODULES: tuple[str, ...] = (
     "content_secrets",
 )
 
+SCAN_MODULES: list[dict[str, Any]] = [
+    {
+        "id": "tls_crypto",
+        "name": "TLS & Cryptographic Posture",
+        "category": "Transport Security",
+        "description": "Evaluates HTTPS enforcement, TLS protocol version, cipher suite, X.509 certificate validity/expiry, public key algorithm & bit strength, signature hash, ALPN negotiation, and composite TLS grade.",
+        "checks": ["TLS-001", "TLS-002", "TLS-003", "TLS-004", "TLS-005", "TLS-006"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "headers_csp",
+        "name": "HTTP Security Headers & Deep CSP AST",
+        "category": "Browser Defense",
+        "description": "Audits HSTS, clickjacking defenses, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cache-Control, and parses Content-Security-Policy directives via AST inspection.",
+        "checks": [
+            "WEB-HEADER-001",
+            "WEB-HEADER-002",
+            "WEB-HEADER-003",
+            "WEB-HEADER-004",
+            "WEB-HEADER-005",
+            "WEB-HEADER-006",
+            "WEB-HEADER-007",
+            "WEB-HEADER-008",
+        ],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "cookies_cors",
+        "name": "Session Cookies, Redirects & CORS Probes",
+        "category": "Session & Access",
+        "description": "Checks HttpOnly/Secure/SameSite/__Host-/__Secure- cookie attributes (values redacted), out-of-scope or protocol-downgrade redirects, and passive CORS origin reflection policies.",
+        "checks": ["COOKIE-001", "COOKIE-002", "COOKIE-003", "COOKIE-004", "REDIR-001", "REDIR-002", "REDIR-003", "CORS-001", "CORS-002"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "tech_supply_chain",
+        "name": "Tech Stack, WAF/CDN, JS Secrets & DOM Sinks",
+        "category": "Supply Chain & Intel",
+        "description": "Fingerprints web servers, frameworks, WAF/CDN edges, and outdated JS libraries; inspects bounded first-party JS bundles for redacted secrets, internal route strings, and risky DOM sinks.",
+        "checks": ["TECH-001", "TECH-002", "TECH-003", "TECH-004"],
+        "default_profiles": ["passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "sensitive_exposure",
+        "name": "Exposed Files & Diagnostic Artifacts",
+        "category": "Exposure Hygiene",
+        "description": "Signature-verified, read-only probes for exposed .git/HEAD, .env (values redacted), actuator/debug endpoints, JS source maps, .DS_Store/directory listings, and OIDC/JWKS metadata — eliminating SPA HTML 200 false positives.",
+        "checks": ["EXPOSURE-001", "EXPOSURE-002", "EXPOSURE-003", "EXPOSURE-004", "EXPOSURE-005", "EXPOSURE-006"],
+        "default_profiles": ["deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "api_surface",
+        "name": "API Surface, OpenAPI & GraphQL Probes",
+        "category": "API Security",
+        "description": "Read-only OPTIONS method audit, passive CORS reflection & null-origin tests, signature-verified OpenAPI/Swagger discovery, GET GraphQL __typename probe, verbose error headers, and rate-limit posture.",
+        "checks": ["API-001", "API-002", "API-003", "API-004", "API-005", "API-006"],
+        "default_profiles": ["api_surface", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "dns_email_infra",
+        "name": "DNS Email Auth & CT Subdomains",
+        "category": "Infrastructure & Trust",
+        "description": "Inspects SPF (including permissive +all/?all), DMARC enforcement, CAA, DNSSEC (DNSKEY/DS), MTA-STS, MX/NS records, and read-only Certificate Transparency (crt.sh) subdomain enumeration in Deep Scan mode.",
+        "checks": ["DNS-001", "DNS-002", "DNS-003", "DNS-004", "DNS-005", "DNS-006"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "deep_scan"],
+        "destructive": False,
+    },
+    {
+        "id": "content_secrets",
+        "name": "HTML/DOM Hygiene, SRI, Forms & Embedded Secrets",
+        "category": "Client Hygiene",
+        "description": "Checks mixed content, Subresource Integrity (SRI) on third-party scripts, insecure password forms, CSRF token heuristics, reverse tabnabbing, banner leakage, security.txt, and redacted HTML debug/secret leaks.",
+        "checks": ["DOM-001", "DOM-002", "DOM-003", "DOM-004", "DOM-005", "INFO-001", "INFO-002", "INFO-003", "INFO-004", "INFO-005"],
+        "default_profiles": ["passive_quick", "passive_standard", "strict_compliance", "lab_controlled", "deep_scan"],
+        "destructive": False,
+    },
+]
+
+VALID_SCAN_MODULE_IDS = frozenset(mod["id"] for mod in SCAN_MODULES)
+
 DEFAULT_SCAN_MODULES: list[str] = [
     "tls_crypto",
     "headers_csp",

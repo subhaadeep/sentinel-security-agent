@@ -15,6 +15,14 @@ SARIF_LEVEL_MAP: dict[Severity, str] = {
     Severity.INFO: "note",
 }
 
+SARIF_SECURITY_SEVERITY_MAP: dict[Severity, str] = {
+    Severity.CRITICAL: "9.0",
+    Severity.HIGH: "7.0",
+    Severity.MEDIUM: "5.0",
+    Severity.LOW: "2.0",
+    Severity.INFO: "0.0",
+}
+
 
 def export_sarif_report(scan: ScanRun) -> str:
     rules_seen: dict[str, dict[str, Any]] = {}
@@ -37,6 +45,7 @@ def export_sarif_report(scan: ScanRun) -> str:
                         *f.compliance.nist_csf_2,
                     ],
                     "precision": "high" if f.confidence >= 0.85 else "medium",
+                    "security-severity": SARIF_SECURITY_SEVERITY_MAP.get(f.severity, "2.0"),
                 },
             }
 

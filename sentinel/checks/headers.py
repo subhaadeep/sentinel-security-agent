@@ -27,19 +27,37 @@ def parse_csp(csp_value: str) -> dict[str, list[str]]:
     return directives
 
 
+_CSP_NONCE_OR_HASH_RE = re.compile(r"^'(?:nonce-[^']+|sha(?:256|384|512)-[A-Za-z0-9+/=_-]+)'$", re.IGNORECASE)
+_VALID_XFO_TOKENS = frozenset({"deny", "sameorigin"})
+
+
+def _has_valid_frame_ancestors(csp_directives: dict[str, list[str]]) -> bool:
+    """Return True when frame-ancestors is present and does not allow wildcard '*'."""
+    fa_tokens = csp_directives.get("frame-ancestors")
+    if not fa_tokens:
+        return False
+    return "*" not in fa_tokens
+
+
 def analyze_csp_weaknesses(directives: dict[str, list[str]]) -> list[str]:
-    """Identify objective CSP misconfigurations."""
+    """Identify objective CSP misconfigurations (CSP Level 3 nonce/hash/strict-dynamic aware)."""
     issues: list[str] = []
     script_src = directives.get("script-src") or directives.get("default-src") or []
-    if "'unsafe-inline'" in script_src:
+    script_src_low = [tok.lower() for tok in script_src]
+    has_nonce_or_hash = any(_CSP_NONCE_OR_HASH_RE.match(tok) for tok in script_src)
+    has_strict_dynamic = "'strict-dynamic'" in script_src_low
+
+    # Per CSP Level 2/3, browsers ignore 'unsafe-inline' when a nonce or hash source is present
+    if "'unsafe-inline'" in script_src_low and not has_nonce_or_hash:
         issues.append("script-src/default-src permits 'unsafe-inline', weakening XSS defense")
-    if "'unsafe-eval'" in script_src:
+    if "'unsafe-eval'" in script_src_low:
         issues.append("script-src/default-src permits 'unsafe-eval'")
-    if "*" in script_src:
+    # Per CSP Level 3, 'strict-dynamic' causes browsers to ignore host/scheme/wildcard allowlists
+    if "*" in script_src_low and not has_strict_dynamic:
         issues.append("script-src/default-src allows wildcard '*' script origins")
-    if any(tok.lower() == "data:" for tok in script_src):
+    if "data:" in script_src_low and not has_strict_dynamic:
         issues.append("script-src/default-src permits 'data:' URIs")
-    if "object-src" not in directives and "'none'" not in directives.get("default-src", []):
+    if "object-src" not in directives and "'none'" not in [t.lower() for t in directives.get("default-src", [])]:
         issues.append("object-src directive is not restricted to 'none'")
     if "base-uri" not in directives:
         issues.append("base-uri directive is absent (allows <base> tag injection if HTML injection occurs)")
@@ -51,7 +69,7 @@ def run_header_checks(assets: list[AssetRecord]) -> list[Finding]:
     findings: list[Finding] = []
 
     for asset in assets:
-        if asset.status_code is None or asset.status_code >= 500 or asset.error:
+        if asset.status_code is None or asset.status_code >= 500 or asset.status_code in (403, 404) or asset.error:
             continue
         # Only evaluate browser-facing HTML/API responses for security headers
         if asset.page_type not in ("html", "api_json"):
@@ -184,11 +202,12 @@ def run_header_checks(assets: list[AssetRecord]) -> list[Finding]:
                         )
                     )
 
-        # 3. Clickjacking protection (X-Frame-Options OR CSP frame-ancestors)
+        # 3. Clickjacking protection (valid X-Frame-Options DENY/SAMEORIGIN OR non-wildcard CSP frame-ancestors)
         if asset.page_type == "html":
-            xfo = headers.get("x-frame-options")
-            has_frame_ancestors = "frame-ancestors" in csp_directives
-            if not xfo and not has_frame_ancestors:
+            xfo_raw = headers.get("x-frame-options", "").strip().lower()
+            has_valid_xfo = xfo_raw in _VALID_XFO_TOKENS
+            has_frame_ancestors = _has_valid_frame_ancestors(csp_directives)
+            if not has_valid_xfo and not has_frame_ancestors:
                 findings.append(
                     Finding(
                         finding_id="TMP",
@@ -199,8 +218,9 @@ def run_header_checks(assets: list[AssetRecord]) -> list[Finding]:
                         severity=Severity.LOW,
                         confidence=0.96,
                         evidence={
-                            "x_frame_options_observed": False,
-                            "csp_frame_ancestors_observed": False,
+                            "x_frame_options_observed": bool(xfo_raw),
+                            "x_frame_options_value": headers.get("x-frame-options"),
+                            "csp_frame_ancestors_observed": "frame-ancestors" in csp_directives,
                             "response_status": asset.status_code,
                         },
                         raw_evidence={"headers": headers},

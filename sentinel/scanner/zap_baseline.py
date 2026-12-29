@@ -68,14 +68,25 @@ def detect_zap_availability() -> ZAPAdapterStatus:
 
 def parse_zap_baseline_json(payload: dict[str, Any], *, allowed_origin_check: ScopeGuard | None = None) -> list[Finding]:
     """Normalize an official OWASP ZAP JSON report into canonical Sentinel Findings."""
+    if not isinstance(payload, dict):
+        raise ValueError("ZAP report payload must be a JSON object.")
     findings: list[Finding] = []
     sites = payload.get("site", [])
     if isinstance(sites, dict):
         sites = [sites]
+    elif not isinstance(sites, list):
+        raise ValueError("ZAP report 'site' field must be an object or array.")
 
     for site in sites:
-        site_name = site.get("@name", "")
-        for alert in site.get("alerts", []):
+        if not isinstance(site, dict):
+            continue
+        site_name = str(site.get("@name", "") or "")
+        alerts = site.get("alerts", [])
+        if not isinstance(alerts, list):
+            continue
+        for alert in alerts:
+            if not isinstance(alert, dict):
+                continue
             plugin_id = str(alert.get("pluginid") or alert.get("alertRef") or "00000")
             title = str(alert.get("name") or alert.get("alert") or f"ZAP Alert {plugin_id}")
             risk_code = str(alert.get("riskcode", "1"))
@@ -83,11 +94,18 @@ def parse_zap_baseline_json(payload: dict[str, Any], *, allowed_origin_check: Sc
             cwe_raw = str(alert.get("cweid", "693"))
             cwe_id = f"CWE-{cwe_raw}" if cwe_raw.isdigit() else "CWE-693"
 
-            instances = alert.get("instances", [])
-            sample_uri = instances[0].get("uri", site_name) if instances else site_name
+            raw_instances = alert.get("instances", [])
+            instances = [i for i in raw_instances if isinstance(i, dict)] if isinstance(raw_instances, list) else []
+            sample_uri = str(instances[0].get("uri", site_name) if instances else site_name)
             if allowed_origin_check and sample_uri:
                 if not allowed_origin_check.check_url(sample_uri, context="zap_import").allowed:
                     continue
+
+            try:
+                raw_count = int(alert.get("count", 1) or 1)
+            except (ValueError, TypeError):
+                raw_count = 1
+            instances_count = len(instances) or max(raw_count, 1)
 
             severity = ZAP_RISK_MAP.get(risk_code, Severity.LOW)
             confidence = ZAP_CONFIDENCE_MAP.get(conf_code, 0.75)
@@ -105,10 +123,10 @@ def parse_zap_baseline_json(payload: dict[str, Any], *, allowed_origin_check: Sc
                     confidence=confidence,
                     evidence={
                         "zap_plugin_id": plugin_id,
-                        "risk_desc": alert.get("riskdesc", ""),
-                        "instances_count": len(instances) or int(alert.get("count", 1) or 1),
+                        "risk_desc": str(alert.get("riskdesc", "") or ""),
+                        "instances_count": instances_count,
                         "sample_uri": sample_uri,
-                        "sample_evidence": (instances[0].get("evidence", "")[:240] if instances else ""),
+                        "sample_evidence": (str(instances[0].get("evidence", ""))[:240] if instances else ""),
                     },
                     raw_evidence={
                         "pluginid": plugin_id,

@@ -17,7 +17,7 @@ SEV_COLORS = {
 
 
 def _e(val: object) -> str:
-    return html.escape(str(val or ""))
+    return html.escape("" if val is None else str(val))
 
 
 def export_html_report(scan: ScanRun) -> str:

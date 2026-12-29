@@ -6,6 +6,7 @@ import ipaddress
 import re
 from urllib.parse import urlparse
 
+import dns.exception
 import dns.resolver
 import httpx
 
@@ -13,6 +14,48 @@ from sentinel.checks.registry import get_compliance_mapping
 from sentinel.models import Finding, FindingSource, Severity
 
 _DMARC_POLICY_RE = re.compile(r"(?i)(?:^|;)\s*p\s*=\s*(none|quarantine|reject)\b")
+_MULTIPART_PUBLIC_SUFFIXES = frozenset(
+    {
+        "co.uk",
+        "org.uk",
+        "gov.uk",
+        "ac.uk",
+        "net.uk",
+        "co.in",
+        "org.in",
+        "gov.in",
+        "ac.in",
+        "net.in",
+        "nic.in",
+        "com.au",
+        "net.au",
+        "org.au",
+        "edu.au",
+        "gov.au",
+        "co.jp",
+        "ne.jp",
+        "or.jp",
+        "co.nz",
+        "com.br",
+        "co.za",
+        "co.kr",
+        "com.sg",
+        "com.hk",
+        "com.mx",
+        "co.id",
+    }
+)
+_CRT_SH_MAX_BYTES = 524_288
+
+
+def _is_definitive_missing_record_error(exc: Exception) -> bool:
+    """Return True for NXDOMAIN/NoAnswer/NoNameservers; False for transient DNS timeouts/errors."""
+    if isinstance(exc, (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers)):
+        return True
+    if isinstance(exc, (dns.exception.Timeout, dns.resolver.LifetimeTimeout, TimeoutError, OSError)):
+        return False
+    msg = str(exc).lower()
+    return "nxdomain" in msg or "noanswer" in msg or "no answer" in msg
 
 
 def _is_public_domain(host: str) -> bool:
@@ -26,23 +69,38 @@ def _is_public_domain(host: str) -> bool:
 
 
 def _base_domain(host: str) -> str:
-    parts = host.lower().rstrip(".").split(".")
-    if len(parts) > 2 and parts[0] == "www":
-        return ".".join(parts[1:])
-    return host.lower().rstrip(".")
+    """Extract registrable apex domain handling multi-part TLDs and subdomains."""
+    cleaned = host.lower().strip().rstrip(".")
+    parts = cleaned.split(".")
+    if len(parts) <= 2:
+        return cleaned
+    if ".".join(parts[-2:]) in _MULTIPART_PUBLIC_SUFFIXES and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
 
 
 def query_crt_sh_subdomains(domain: str, *, timeout: float = 4.0, limit: int = 50) -> list[str]:
-    """Best-effort read-only Certificate Transparency lookup via public crt.sh JSON API."""
+    """Best-effort read-only Certificate Transparency lookup via public crt.sh JSON API (byte-capped)."""
+    effective_timeout = min(max(timeout, 0.5), 4.0)
     url = f"https://crt.sh/?q=%25.{domain}&output=json"
     suffix = f".{domain.lower()}"
     hosts: set[str] = set()
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-            resp = client.get(url, headers={"Accept": "application/json"})
-            if resp.status_code != 200:
-                return []
-            payload = resp.json()
+        import json
+
+        with httpx.Client(timeout=effective_timeout, follow_redirects=True) as client:
+            with client.stream("GET", url, headers={"Accept": "application/json"}) as resp:
+                if resp.status_code != 200:
+                    return []
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in resp.iter_bytes(chunk_size=16384):
+                    remaining = _CRT_SH_MAX_BYTES - total
+                    if remaining <= 0:
+                        return []
+                    chunks.append(chunk[:remaining])
+                    total += len(chunks[-1])
+                payload = json.loads(b"".join(chunks).decode("utf-8", errors="replace"))
             if not isinstance(payload, list):
                 return []
             for entry in payload:
@@ -81,6 +139,7 @@ def run_dns_posture_checks(
         "dnssec": False,
         "mta_sts": [],
         "ct_subdomains": [],
+        "errors": [],
     }
     findings: list[Finding] = []
 
@@ -95,14 +154,18 @@ def run_dns_posture_checks(
     resolver.timeout = 2.0
 
     # 1. SPF (DNS-001 missing, DNS-004 permissive +all / ?all)
+    spf_lookup_ok = True
     try:
         answers = resolver.resolve(domain, "TXT")
         txts = [b"".join(r.strings).decode("utf-8", errors="ignore") for r in answers]
         posture["spf"] = [t for t in txts if t.lower().startswith("v=spf1")]
-    except Exception:
+    except Exception as exc:
         posture["spf"] = []
+        if not _is_definitive_missing_record_error(exc):
+            spf_lookup_ok = False
+            posture["errors"].append(f"SPF lookup error: {exc.__class__.__name__}")
 
-    if not posture["spf"]:
+    if spf_lookup_ok and not posture["spf"]:
         findings.append(
             Finding(
                 finding_id="TMP",
@@ -146,14 +209,18 @@ def run_dns_posture_checks(
                 break
 
     # 2. DMARC (DNS-002 missing, DNS-005 p=none monitoring-only)
+    dmarc_lookup_ok = True
     try:
         answers = resolver.resolve(f"_dmarc.{domain}", "TXT")
         txts = [b"".join(r.strings).decode("utf-8", errors="ignore") for r in answers]
         posture["dmarc"] = [t for t in txts if t.lower().startswith("v=dmarc1")]
-    except Exception:
+    except Exception as exc:
         posture["dmarc"] = []
+        if not _is_definitive_missing_record_error(exc):
+            dmarc_lookup_ok = False
+            posture["errors"].append(f"DMARC lookup error: {exc.__class__.__name__}")
 
-    if not posture["dmarc"]:
+    if dmarc_lookup_ok and not posture["dmarc"]:
         findings.append(
             Finding(
                 finding_id="TMP",
@@ -195,13 +262,17 @@ def run_dns_posture_checks(
                 break
 
     # 3. CAA
+    caa_lookup_ok = True
     try:
         answers = resolver.resolve(domain, "CAA")
         posture["caa"] = [r.to_text() for r in answers]
-    except Exception:
+    except Exception as exc:
         posture["caa"] = []
+        if not _is_definitive_missing_record_error(exc):
+            caa_lookup_ok = False
+            posture["errors"].append(f"CAA lookup error: {exc.__class__.__name__}")
 
-    if not posture["caa"]:
+    if caa_lookup_ok and not posture["caa"]:
         findings.append(
             Finding(
                 finding_id="TMP",
@@ -235,27 +306,35 @@ def run_dns_posture_checks(
 
     # 5. DNS-006: DNSSEC (DNSKEY/DS) & MTA-STS
     has_dnssec = False
+    dnssec_lookup_ok = True
     for rtype in ("DNSKEY", "DS"):
         try:
             answers = resolver.resolve(domain, rtype)
             if len(answers) > 0:
                 has_dnssec = True
                 break
-        except Exception:
+        except Exception as exc:
+            if not _is_definitive_missing_record_error(exc):
+                dnssec_lookup_ok = False
+                posture["errors"].append(f"{rtype} lookup error: {exc.__class__.__name__}")
             continue
     posture["dnssec"] = has_dnssec
 
+    mta_lookup_ok = True
     try:
         answers = resolver.resolve(f"_mta-sts.{domain}", "TXT")
         txts = [b"".join(r.strings).decode("utf-8", errors="ignore") for r in answers]
         posture["mta_sts"] = [t for t in txts if t.lower().startswith("v=sts")]
-    except Exception:
+    except Exception as exc:
         posture["mta_sts"] = []
+        if not _is_definitive_missing_record_error(exc):
+            mta_lookup_ok = False
+            posture["errors"].append(f"MTA-STS lookup error: {exc.__class__.__name__}")
 
     missing_infra: list[str] = []
-    if not has_dnssec:
+    if dnssec_lookup_ok and not has_dnssec:
         missing_infra.append("DNSSEC (DNSKEY/DS)")
-    if posture["mx"] and not posture["mta_sts"]:
+    if mta_lookup_ok and posture["mx"] and not posture["mta_sts"]:
         missing_infra.append("MTA-STS (_mta-sts TXT)")
 
     if missing_infra:

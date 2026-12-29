@@ -7,6 +7,12 @@ import json
 from sentinel.models import ScanRun
 
 
+def _md_cell(value: object) -> str:
+    """Escape pipes and collapse newlines so Markdown table cells stay well-formed."""
+    text = "" if value is None else str(value)
+    return text.replace("\\", "\\\\").replace("|", "\\|").replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+
+
 def export_markdown_report(scan: ScanRun) -> str:
     sev = scan.summary.severity_counts
     lines: list[str] = [
@@ -46,7 +52,7 @@ def export_markdown_report(scan: ScanRun) -> str:
         )
         for p in scan.summary.pillar_scores:
             lines.append(
-                f"| {p.name} | {p.score:.1f} | {p.max_score:.1f} | {p.percentage:.1f}% | {p.status.replace('_', ' ').title()} |"
+                f"| {_md_cell(p.name)} | {p.score:.1f} | {p.max_score:.1f} | {p.percentage:.1f}% | {_md_cell(p.status.replace('_', ' ').title())} |"
             )
         lines.append("")
 
@@ -60,7 +66,7 @@ def export_markdown_report(scan: ScanRun) -> str:
             ]
         )
         for c in scan.summary.passed_controls:
-            lines.append(f"| {c.title} | {c.pillar.replace('_', ' ')} | {c.detail} |")
+            lines.append(f"| {_md_cell(c.title)} | {_md_cell(c.pillar.replace('_', ' '))} | {_md_cell(c.detail)} |")
         lines.append("")
 
     di = scan.deep_intel
