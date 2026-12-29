@@ -35,7 +35,7 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
   return (
     <div className="space-y-6">
       {/* Interactive SVG Topology */}
-      <div className="sentinel-card p-5 overflow-x-auto">
+      <div className="sentinel-card p-4 sm:p-5 overflow-x-auto">
         <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
           <div>
             <h2 className="text-base font-bold">
@@ -60,6 +60,10 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
             </span>
           </div>
         </div>
+
+        <p className="md:hidden text-[11px] text-[var(--text-muted)] mb-2">
+          Swipe horizontally to pan the full topology diagram.
+        </p>
 
         <svg
           viewBox={`0 0 ${width} ${height}`}

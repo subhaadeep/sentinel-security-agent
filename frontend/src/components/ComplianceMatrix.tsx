@@ -151,9 +151,59 @@ export function ComplianceMatrix({
       </div>
 
       {/* Detailed Control Mapping Table */}
-      <div className="sentinel-card p-5">
+      <div className="sentinel-card p-4 sm:p-5">
         <h3 className="text-sm font-bold mb-3">Finding-to-Standard Traceability Matrix</h3>
-        <div className="overflow-x-auto">
+
+        {/* Mobile Card View */}
+        <div className="md:hidden space-y-2.5">
+          {scan.findings.map((f) => (
+            <button
+              key={f.finding_id}
+              type="button"
+              onClick={() => onInspectFinding(f)}
+              className="w-full text-left sentinel-card-elevated p-3.5 space-y-2 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <code
+                    className="font-mono text-xs font-semibold"
+                    style={{ color: 'var(--tone-cyan-text)' }}
+                  >
+                    {f.finding_id}
+                  </code>
+                  <SeverityBadge severity={f.severity} />
+                </div>
+                <span className="font-mono text-[10.5px] text-[var(--text-muted)]">
+                  {f.compliance.cwe_id}
+                </span>
+              </div>
+              <div className="text-xs font-semibold text-[var(--text-primary)] leading-snug">
+                {f.title}
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+                <span className="px-2 py-0.5 rounded tone-indigo font-medium">
+                  {f.compliance.owasp_top10_2025}
+                </span>
+                <span className="px-2 py-0.5 rounded tone-slate font-mono">
+                  {f.compliance.owasp_wstg}
+                </span>
+                {f.compliance.iso27001_2022.map((iso) => (
+                  <span key={iso} className="px-2 py-0.5 rounded tone-emerald font-mono">
+                    ISO {iso}
+                  </span>
+                ))}
+                {f.compliance.nist_csf_2.map((n) => (
+                  <span key={n} className="px-2 py-0.5 rounded tone-cyan font-mono">
+                    NIST {n}
+                  </span>
+                ))}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* Desktop Matrix Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="sentinel-table">
             <caption className="visually-hidden">Compliance traceability table</caption>
             <thead>

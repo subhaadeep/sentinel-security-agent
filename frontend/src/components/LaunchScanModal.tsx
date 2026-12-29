@@ -214,7 +214,7 @@ export function LaunchScanModal({ open, availableModules, onClose, onLaunch }: L
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       <header
-        className="px-6 py-4 border-b flex items-center justify-between"
+        className="px-4 py-3.5 sm:px-6 sm:py-4 border-b flex items-center justify-between gap-2 shrink-0"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="flex items-center gap-2.5">
@@ -242,13 +242,13 @@ export function LaunchScanModal({ open, availableModules, onClose, onLaunch }: L
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label="Close launch dialog"
-          className="p-2 rounded-lg hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+          className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-surface-hover)] cursor-pointer shrink-0"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </header>
 
-      <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
+      <form onSubmit={handleSubmit} className="p-4 sm:p-6 overflow-y-auto space-y-4">
         {/* Target URL */}
         <div>
           <label htmlFor="scan-target-url" className="block text-xs font-semibold mb-1">
@@ -499,12 +499,12 @@ export function LaunchScanModal({ open, availableModules, onClose, onLaunch }: L
           </div>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
           <button
             type="button"
             autoFocus
             onClick={() => dialogRef.current?.close()}
-            className="px-4 py-2 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+            className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             Cancel
@@ -512,7 +512,7 @@ export function LaunchScanModal({ open, availableModules, onClose, onLaunch }: L
           <button
             type="submit"
             disabled={submitting}
-            className={`px-5 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 ${
+            className={`w-full sm:w-auto min-h-[42px] sm:min-h-0 px-5 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 ${
               effectiveDeepScan ? 'pill-deep-active hover:brightness-110' : 'btn-primary-sentinel'
             }`}
           >

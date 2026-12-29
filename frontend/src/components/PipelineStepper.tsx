@@ -23,7 +23,7 @@ export function PipelineStepper({ metrics, activeStage, running }: PipelineStepp
   const byId = new Map(metrics.map((m) => [m.stage, m]))
 
   return (
-    <div className="sentinel-card p-5">
+    <div className="sentinel-card p-3.5 sm:p-5">
       <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <div>
           <h3 className="text-sm font-bold tracking-tight">
@@ -46,7 +46,7 @@ export function PipelineStepper({ metrics, activeStage, running }: PipelineStepp
         )}
       </div>
 
-      <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2 sm:gap-2.5">
         {ORDERED_STAGES.map((st, idx) => {
           const metric = byId.get(st.id)
           const isCurrent = running && activeStage === st.id

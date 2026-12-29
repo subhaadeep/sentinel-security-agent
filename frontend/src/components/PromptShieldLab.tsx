@@ -57,9 +57,9 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Architecture Guarantee Banner */}
-      <div className="sentinel-card p-5 cyber-grid-bg">
+      <div className="sentinel-card p-4 sm:p-5 cyber-grid-bg">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="max-w-2xl">
             <div
@@ -95,7 +95,7 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
       </div>
 
       {/* Interactive Adversarial Sandbox */}
-      <div className="sentinel-card p-5 space-y-4">
+      <div className="sentinel-card p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h3 className="text-sm font-bold">Interactive Adversarial Payload Tester</h3>
           <div className="flex gap-1.5 flex-wrap">
@@ -141,7 +141,7 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
             type="button"
             disabled={testing || !payload.trim()}
             onClick={handleTest}
-            className="btn-primary-sentinel px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="btn-primary-sentinel w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" aria-hidden="true" />
             {testing ? 'Analyzing...' : 'Run PromptGuard Analysis'}
@@ -208,7 +208,7 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
       </div>
 
       {/* Live Captured Prompt Injections from Current Scan */}
-      <div className="sentinel-card p-5 space-y-3">
+      <div className="sentinel-card p-4 sm:p-5 space-y-3">
         <h3 className="text-sm font-bold">
           Neutralized Payloads Captured in Active Scan ({scan?.prompt_injections.length || 0})
         </h3>

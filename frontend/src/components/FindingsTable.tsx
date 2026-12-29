@@ -207,13 +207,13 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
         : (['all', 'critical', 'high', 'medium', 'low', 'info'] as const)
 
   return (
-    <div className="sentinel-card p-5 space-y-4 animate-panel-in">
+    <div className="sentinel-card p-3.5 sm:p-5 space-y-4 animate-panel-in">
       {/* Top Toolbar: Actionable / Info / All Segmented Tabs + Grouped vs All Instances Toggle */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
         <div
           role="tablist"
           aria-label="Finding Category Tabs"
-          className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-surface-elevated)] border"
+          className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-surface-elevated)] border max-w-full overflow-x-auto no-scrollbar"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           {(
@@ -247,7 +247,7 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                     document.getElementById(`findings-tab-${nextTab.id}`)?.focus()
                   }
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm border border-[var(--border-subtle)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
@@ -311,8 +311,8 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
       </div>
 
       {/* Filter Row: Search + Severity Chips + Status Select */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[220px] max-w-md">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative flex-1 w-full sm:min-w-[220px] sm:max-w-md">
           <Search
             className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
@@ -327,28 +327,30 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
           />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {sevChips.map((sev) => (
-            <button
-              key={sev}
-              type="button"
-              aria-pressed={sevFilter === sev}
-              onClick={() => handleSevChip(sev)}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize transition-all cursor-pointer ${
-                sevFilter === sev
-                  ? 'tone-cyan'
-                  : 'text-[var(--text-secondary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {sev}
-            </button>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:flex-wrap">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible pb-0.5 sm:pb-0">
+            {sevChips.map((sev) => (
+              <button
+                key={sev}
+                type="button"
+                aria-pressed={sevFilter === sev}
+                onClick={() => handleSevChip(sev)}
+                className={`px-2.5 py-1.5 sm:py-1 rounded-full text-xs font-semibold capitalize transition-all cursor-pointer shrink-0 ${
+                  sevFilter === sev
+                    ? 'tone-cyan'
+                    : 'text-[var(--text-secondary)] bg-[var(--bg-surface-elevated)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {sev}
+              </button>
+            ))}
+          </div>
 
           <select
             aria-label="Filter by review status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="sentinel-input !py-1.5 !px-2.5 !text-xs !w-auto"
+            className="sentinel-input !py-1.5 !px-2.5 !text-xs w-full sm:!w-auto"
           >
             <option value="all">All Statuses</option>
             {(
@@ -396,9 +398,209 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
         role="tabpanel"
         aria-labelledby={`findings-tab-${scopeTab}`}
         tabIndex={0}
-        className="overflow-x-auto rounded-xl border"
-        style={{ borderColor: 'var(--border-subtle)' }}
       >
+        {/* Mobile & Small Tablet Card View */}
+        <div className="md:hidden space-y-2.5">
+          {filtered.length === 0 ? (
+            <div className="sentinel-card-elevated p-6 text-center text-xs text-[var(--text-secondary)] space-y-2">
+              {scopeTab === 'actionable' && infoCount > 0 ? (
+                <>
+                  <p>No actionable security issues match the active filters.</p>
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('info')}
+                    className="font-semibold hover:underline cursor-pointer"
+                    style={{ color: 'var(--tone-cyan-text)' }}
+                  >
+                    View {infoCount} informational hints →
+                  </button>
+                </>
+              ) : (
+                <p>No findings match the active filter criteria.</p>
+              )}
+            </div>
+          ) : viewMode === 'grouped' ? (
+            grouped.map((g) => {
+              const f = g.representative
+              const isExpanded = expandedGroups.has(g.groupKey)
+              const isMulti = g.affectedCount > 1
+              return (
+                <div
+                  key={g.groupKey}
+                  className="sentinel-card-elevated p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <SeverityBadge severity={f.severity} />
+                      <code
+                        className="text-[11px] font-mono font-bold"
+                        style={{ color: 'var(--tone-cyan-text)' }}
+                      >
+                        {f.finding_id}
+                      </code>
+                      <code className="text-[11px] font-mono px-1.5 py-0.5 rounded tone-slate">
+                        {f.check_id}
+                      </code>
+                    </div>
+                    <StatusPill status={f.status} />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onInspect(f)}
+                    className="w-full text-left space-y-1 cursor-pointer"
+                  >
+                    <div className="text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+                      {f.title}
+                    </div>
+                    {!isMulti && (
+                      <div className="text-[11px] font-mono text-[var(--text-secondary)] break-all">
+                        {f.asset}
+                      </div>
+                    )}
+                    <div className="text-[10.5px] text-[var(--text-muted)]">
+                      {f.compliance.owasp_top10_2025} • {f.compliance.cwe_id}
+                    </div>
+                  </button>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                      <span className="font-mono font-semibold text-[var(--text-primary)]">
+                        {Math.round(f.confidence * 100)}%
+                      </span>
+                      {g.aiCount > 0 ? (
+                        <span
+                          className="inline-flex items-center gap-1 font-semibold"
+                          style={{
+                            color:
+                              g.verifiedCount === g.aiCount
+                                ? 'var(--tone-emerald-text)'
+                                : 'var(--tone-amber-text)',
+                          }}
+                        >
+                          {g.verifiedCount === g.aiCount ? (
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          ) : (
+                            <Sparkles className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {g.verifiedCount === g.aiCount ? 'AI Verified' : `${g.verifiedCount}/${g.aiCount} AI`}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">Rules Only</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {isMulti && (
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() => toggleGroupExpand(g.groupKey)}
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold tone-cyan inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {g.affectedCount} pages
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onInspect(f)}
+                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        Inspect
+                      </button>
+                    </div>
+                  </div>
+
+                  {isMulti && isExpanded && (
+                    <div
+                      className="pt-2 space-y-1.5 border-t max-h-60 overflow-y-auto"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      {g.items.map((item) => (
+                        <button
+                          key={item.finding_id}
+                          type="button"
+                          onClick={() => onInspect(item)}
+                          className="w-full text-left p-2.5 rounded-lg border flex flex-col gap-1 cursor-pointer hover:bg-[var(--bg-surface-hover)]"
+                          style={{
+                            background: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <code
+                              className="text-[11px] font-mono font-semibold"
+                              style={{ color: 'var(--tone-cyan-text)' }}
+                            >
+                              {item.finding_id}
+                            </code>
+                            <StatusPill status={item.status} />
+                          </div>
+                          <div className="text-[11px] font-mono text-[var(--text-secondary)] break-all">
+                            {item.asset}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          ) : (
+            filtered.map((f) => (
+              <button
+                key={f.finding_id}
+                type="button"
+                onClick={() => onInspect(f)}
+                className="w-full text-left sentinel-card-elevated p-3.5 space-y-2 cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <SeverityBadge severity={f.severity} />
+                    <code
+                      className="text-[11px] font-mono font-bold"
+                      style={{ color: 'var(--tone-cyan-text)' }}
+                    >
+                      {f.finding_id}
+                    </code>
+                    <code className="text-[11px] font-mono px-1.5 py-0.5 rounded tone-slate">
+                      {f.check_id}
+                    </code>
+                  </div>
+                  <StatusPill status={f.status} />
+                </div>
+                <div className="text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+                  {f.title}
+                </div>
+                <div className="text-[11px] font-mono text-[var(--text-secondary)] break-all">
+                  {f.asset}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                  <span className="truncate pr-2">{f.compliance.cwe_id} • {Math.round(f.confidence * 100)}%</span>
+                  {f.ai_triage?.grounding_verified ? (
+                    <span className="font-semibold shrink-0" style={{ color: 'var(--tone-emerald-text)' }}>
+                      AI Verified
+                    </span>
+                  ) : (
+                    <span className="shrink-0">Inspect →</span>
+                  )}
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Sortable Table */}
+        <div
+          className="hidden md:block overflow-x-auto rounded-xl border"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
         <table className="sentinel-table table-fixed w-full min-w-[960px]">
           <colgroup>
             <col className="w-[96px]" />
@@ -725,6 +927,7 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   )

@@ -125,8 +125,8 @@ export function RetestDiffView({ scans, onRunRemediatedDemo, isScanning }: Retes
       diff.retest_target.replace(/\/+$/, '').toLowerCase()
 
   return (
-    <div className="space-y-6">
-      <div className="sentinel-card p-5 space-y-4">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="sentinel-card p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <h2 className="text-base font-bold flex items-center gap-2">
@@ -145,7 +145,7 @@ export function RetestDiffView({ scans, onRunRemediatedDemo, isScanning }: Retes
             type="button"
             disabled={isScanning}
             onClick={onRunRemediatedDemo}
-            className="px-3.5 py-2 rounded-lg text-xs font-bold tone-emerald hover:brightness-105 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-bold tone-emerald hover:brightness-105 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
             Run Remediated Lab Retest
@@ -308,7 +308,7 @@ export function RetestDiffView({ scans, onRunRemediatedDemo, isScanning }: Retes
             </div>
           </div>
 
-          <div className="sentinel-card p-5 space-y-4">
+          <div className="sentinel-card p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h3 className="text-sm font-bold">Finding Lifecycle Transitions ({visibleItems.length})</h3>
               <div className="flex gap-1.5 flex-wrap">
@@ -360,7 +360,7 @@ export function RetestDiffView({ scans, onRunRemediatedDemo, isScanning }: Retes
                             {item.title}
                           </span>
                         </div>
-                        <div className="text-[11px] font-mono text-[var(--text-secondary)] mt-1 truncate">
+                        <div className="text-[11px] font-mono text-[var(--text-secondary)] mt-1 break-all">
                           {item.asset}
                         </div>
                       </div>

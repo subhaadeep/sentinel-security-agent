@@ -313,7 +313,7 @@ export function OverviewView({
 
       {/* Crisp Hero Security Posture Banner (sized cleanly above the fold at 1440x900) */}
       {scan && (
-        <section className="sentinel-card p-5 cyber-grid-bg">
+        <section className="sentinel-card p-4 sm:p-5 cyber-grid-bg">
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-5 items-center">
             <div className="space-y-2.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap text-[11px]">
@@ -333,7 +333,7 @@ export function OverviewView({
                 </span>
                 {passedControls.length > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full font-semibold tone-emerald">
-                    {passedControls.length} controls verified
+                    {passedControls.length} control{passedControls.length === 1 ? '' : 's'} verified
                   </span>
                 )}
               </div>
@@ -350,7 +350,7 @@ export function OverviewView({
                 <button
                   type="button"
                   onClick={() => onNavigate('findings')}
-                  className="btn-primary-sentinel px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                  className="btn-primary-sentinel w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center justify-center"
                 >
                   Review {uniqueIssueTypes} Unique Checks ({actionableCount} actionable)
                 </button>
@@ -465,7 +465,7 @@ export function OverviewView({
 
       {/* 5-Pillar Security Scorecard */}
       {scan && pillarScores.length > 0 && (
-        <section aria-labelledby="pillar-scorecard-heading" className="sentinel-card p-5 space-y-4">
+        <section aria-labelledby="pillar-scorecard-heading" className="sentinel-card p-4 sm:p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h3 id="pillar-scorecard-heading" className="text-sm font-bold flex items-center gap-2">
@@ -696,7 +696,7 @@ export function OverviewView({
       {/* Charts Row */}
       {scan && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="sentinel-card p-5">
+          <div className="sentinel-card p-4 sm:p-5">
             <h3 className="text-sm font-bold mb-1">Severity Distribution (All Instances)</h3>
             <p className="text-xs text-[var(--text-secondary)] mb-4">
               Deterministic risk tiers (AI cannot silently elevate or suppress severity).
@@ -726,7 +726,7 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="sentinel-card p-5">
+          <div className="sentinel-card p-4 sm:p-5">
             <h3 className="text-sm font-bold mb-1">Findings by Security Domain</h3>
             <p className="text-xs text-[var(--text-secondary)] mb-4">
               Breakdown across TLS, HTTP headers/CSP, cookies, CORS, DOM/SRI, and adversarial telemetry.
@@ -766,7 +766,7 @@ export function OverviewView({
       {/* Priority Unique Findings + Scan History */}
       {scan && (
         <section className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-5">
-          <div className="sentinel-card p-5 space-y-3">
+          <div className="sentinel-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold">Top Priority Unique Checks</h3>
@@ -827,7 +827,7 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="sentinel-card p-5 space-y-3">
+          <div className="sentinel-card p-4 sm:p-5 space-y-3">
             <h3 className="text-sm font-bold">Stored Assessment History ({scans.length})</h3>
             <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
               {scans.map((item) => {
@@ -835,7 +835,7 @@ export function OverviewView({
                 return (
                   <div
                     key={item.scan_id}
-                    className="sentinel-card-elevated p-3 flex items-center justify-between gap-2"
+                    className="sentinel-card-elevated p-3 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap"
                     style={{
                       borderColor: isSelected ? 'var(--accent-cyan)' : undefined,
                       background: isSelected ? 'var(--tone-cyan-bg)' : undefined,

@@ -68,7 +68,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
       {finding && (
         <>
           <header
-            className="px-6 py-4 border-b flex items-start justify-between gap-4 shrink-0"
+            className="px-4 py-3.5 sm:px-6 sm:py-4 border-b flex items-start justify-between gap-3 sm:gap-4 shrink-0"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="space-y-1.5 min-w-0">
@@ -94,13 +94,13 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="Close finding inspector"
-              className="p-2 rounded-lg hover:bg-[var(--bg-surface-hover)] cursor-pointer shrink-0"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-surface-hover)] cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </header>
 
-          <div className="p-6 overflow-y-auto space-y-5">
+          <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5">
             {/* Compliance Chips */}
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="px-2.5 py-1 rounded-lg tone-indigo font-semibold">
@@ -312,12 +312,12 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
                 </div>
               )}
 
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   autoFocus
                   onClick={() => dialogRef.current?.close()}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                  className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   Cancel
@@ -325,7 +325,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
                 <button
                   type="submit"
                   disabled={saving}
-                  className="btn-primary-sentinel px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  className="btn-primary-sentinel w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? 'Recording Decision...' : 'Record Review Decision'}
                 </button>

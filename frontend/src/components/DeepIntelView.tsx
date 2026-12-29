@@ -230,7 +230,7 @@ export function DeepIntelView({
   return (
     <div className="space-y-5 animate-panel-in">
       {/* Header / Context Banner */}
-      <section className="sentinel-card p-5 cyber-grid-bg">
+      <section className="sentinel-card p-4 sm:p-5 cyber-grid-bg">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -310,7 +310,7 @@ export function DeepIntelView({
       {!hasDeepIntelData && (
         <section
           role="note"
-          className="sentinel-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border"
+          className="sentinel-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border"
           style={{
             borderColor: 'var(--tone-indigo-border)',
             background: 'var(--tone-indigo-bg)',
@@ -412,7 +412,7 @@ export function DeepIntelView({
       {/* Row 1: Technology Stack + TLS Cryptographic Analysis */}
       <div className="grid grid-cols-1 xl:grid-cols-[1.15fr_1fr] gap-5">
         {/* Technology Stack & Edge/WAF Fingerprints */}
-        <section className="sentinel-card p-5 space-y-4 min-w-0">
+        <section className="sentinel-card p-4 sm:p-5 space-y-4 min-w-0">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h3 className="text-sm font-bold flex items-center gap-2">
@@ -510,7 +510,7 @@ export function DeepIntelView({
         </section>
 
         {/* TLS & Cryptographic Analysis */}
-        <section className="sentinel-card p-5 space-y-4 min-w-0">
+        <section className="sentinel-card p-4 sm:p-5 space-y-4 min-w-0">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold flex items-center gap-2">
@@ -688,7 +688,7 @@ export function DeepIntelView({
       </div>
 
       {/* Row 2: DNS, Email Auth & CT Subdomains */}
-      <section className="sentinel-card p-5 space-y-4">
+      <section className="sentinel-card p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2">
@@ -887,7 +887,7 @@ export function DeepIntelView({
       </section>
 
       {/* Row 3: API Surface, HTTP Methods & JS Bundle Intelligence */}
-      <section className="sentinel-card p-5 space-y-4">
+      <section className="sentinel-card p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2">

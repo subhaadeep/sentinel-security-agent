@@ -271,7 +271,7 @@ export function QuickScanBar({
   return (
     <section
       aria-label="Quick Website Security Assessment"
-      className={`quick-scan-surface cyber-grid-bg ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'} animate-panel-in`}
+      className={`quick-scan-surface cyber-grid-bg ${compact ? 'p-3.5 sm:p-5' : 'p-4 sm:p-6'} animate-panel-in`}
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-3">
         {/* Top Row: Heading hint + 1-click Mode Pills */}
@@ -295,7 +295,7 @@ export function QuickScanBar({
           <div
             role="group"
             aria-label="Scan Mode Presets"
-            className="flex items-center gap-1.5 flex-wrap"
+            className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar pb-0.5 max-w-full sm:flex-wrap sm:overflow-visible sm:pb-0"
           >
             {SCAN_MODES.map((m) => {
               const Icon = m.icon
@@ -387,7 +387,7 @@ export function QuickScanBar({
           <button
             type="submit"
             disabled={busy}
-            className={`rounded-xl font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all ${
+            className={`w-full sm:w-auto min-h-[44px] rounded-xl font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all ${
               effectiveDeepScan ? 'pill-deep-active hover:brightness-110' : 'btn-primary-sentinel'
             } ${compact ? 'px-5 py-2.5 text-sm' : 'px-6 py-3 text-sm'}`}
           >
@@ -471,7 +471,7 @@ export function QuickScanBar({
                   disabled={busy}
                   title={mod.description}
                   onClick={() => handleToggleModule(mod.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap border ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap border ${
                     active
                       ? effectiveDeepScan
                         ? 'tone-indigo'

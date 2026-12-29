@@ -50,8 +50,8 @@ export function EvaluationView() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="sentinel-card p-5 space-y-3">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="sentinel-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <h2 className="text-base font-bold flex items-center gap-2">
@@ -70,7 +70,7 @@ export function EvaluationView() {
             type="button"
             disabled={running}
             onClick={handleRun}
-            className="btn-primary-sentinel px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+            className="btn-primary-sentinel w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             {running ? (
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -151,7 +151,7 @@ export function EvaluationView() {
 
           {/* Mandatory Safety Demonstrations + AI vs Rules Baseline */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="sentinel-card p-5 space-y-3">
+            <div className="sentinel-card p-4 sm:p-5 space-y-3">
               <h3 className="text-sm font-bold flex items-center gap-2">
                 <ShieldCheck
                   className="w-4 h-4"
@@ -181,7 +181,7 @@ export function EvaluationView() {
               </ul>
             </div>
 
-            <div className="sentinel-card p-5 space-y-3">
+            <div className="sentinel-card p-4 sm:p-5 space-y-3">
               <h3 className="text-sm font-bold">Experiment 3: AI Triage vs. Rules-Only Baseline</h3>
               <dl className="grid grid-cols-2 gap-3 text-xs">
                 <div className="sentinel-card-elevated p-3">

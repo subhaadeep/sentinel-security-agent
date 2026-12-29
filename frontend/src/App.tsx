@@ -11,7 +11,7 @@ import { OverviewView } from './components/OverviewView'
 import { PromptShieldLab } from './components/PromptShieldLab'
 import { RetestDiffView } from './components/RetestDiffView'
 import { SettingsView } from './components/SettingsView'
-import { Sidebar } from './components/Sidebar'
+import { MobileBottomNav, Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import type {
   Finding,
@@ -82,6 +82,7 @@ export function App() {
   const [selectedScan, setSelectedScan] = useState<ScanRun | null>(null)
   const [inspectedFinding, setInspectedFinding] = useState<Finding | null>(null)
   const [launchModalOpen, setLaunchModalOpen] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const [isRescoring, setIsRescoring] = useState(false)
   const [liveStages, setLiveStages] = useState<StageMetric[]>([])
@@ -472,12 +473,16 @@ export function App() {
         findingsCount={selectedScan?.summary.total_findings || 0}
         promptInjectionCount={selectedScan?.summary.prompt_injections_neutralized || 0}
         deepIntelCount={selectedScan?.deep_intel?.modules_executed?.length || 0}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
+          mobileNavOpen={mobileNavOpen}
+          onOpenMobileNav={() => setMobileNavOpen(true)}
           scans={scans}
           selectedScan={selectedScan}
           onSelectScan={(id) => {
@@ -511,7 +516,7 @@ export function App() {
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-6 pb-24 lg:pb-6 max-w-[1440px] w-full mx-auto min-w-0">
           {activeTab === 'overview' && (
             <OverviewView
               scan={selectedScan}
@@ -622,6 +627,14 @@ export function App() {
         availableModules={serverModules || undefined}
         onClose={() => setLaunchModalOpen(false)}
         onLaunch={handleLaunchCustomScan}
+      />
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelect={setActiveTab}
+        onOpenMenu={() => setMobileNavOpen(true)}
+        findingsCount={selectedScan?.summary.total_findings || 0}
+        deepIntelCount={selectedScan?.deep_intel?.modules_executed?.length || 0}
       />
     </div>
   )
