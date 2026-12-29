@@ -222,15 +222,31 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
               { id: 'info' as const, label: 'Informational Hints', count: infoCount },
               { id: 'all' as const, label: 'All', count: findings.length },
             ]
-          ).map((tab) => {
+          ).map((tab, idx, arr) => {
             const active = scopeTab === tab.id
             return (
               <button
                 key={tab.id}
+                id={`findings-tab-${tab.id}`}
                 role="tab"
                 type="button"
                 aria-selected={active}
+                aria-controls="findings-tabpanel"
+                tabIndex={active ? 0 : -1}
                 onClick={() => handleTabChange(tab.id)}
+                onKeyDown={(e) => {
+                  let targetIdx: number | null = null
+                  if (e.key === 'ArrowRight') targetIdx = (idx + 1) % arr.length
+                  else if (e.key === 'ArrowLeft') targetIdx = (idx - 1 + arr.length) % arr.length
+                  else if (e.key === 'Home') targetIdx = 0
+                  else if (e.key === 'End') targetIdx = arr.length - 1
+                  if (targetIdx !== null) {
+                    e.preventDefault()
+                    const nextTab = arr[targetIdx]
+                    handleTabChange(nextTab.id)
+                    document.getElementById(`findings-tab-${nextTab.id}`)?.focus()
+                  }
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   active
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm border border-[var(--border-subtle)]'
@@ -376,8 +392,9 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
       </div>
 
       <div
-        role="region"
-        aria-labelledby="findings-table-caption"
+        id="findings-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`findings-tab-${scopeTab}`}
         tabIndex={0}
         className="overflow-x-auto rounded-xl border"
         style={{ borderColor: 'var(--border-subtle)' }}
@@ -479,7 +496,15 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
                 return (
                   <Fragment key={g.groupKey}>
                     <tr
+                      tabIndex={0}
                       onClick={() => onInspect(f)}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault()
+                          onInspect(f)
+                        }
+                      }}
+                      aria-label={`Inspect finding ${f.finding_id}: ${f.title}`}
                       className="cursor-pointer"
                     >
                       <td className="font-mono font-semibold whitespace-nowrap">
@@ -632,7 +657,19 @@ export function FindingsTable({ findings, onInspect }: FindingsTableProps) {
               })
             ) : (
               filtered.map((f) => (
-                <tr key={f.finding_id} onClick={() => onInspect(f)} className="cursor-pointer">
+                <tr
+                  key={f.finding_id}
+                  tabIndex={0}
+                  onClick={() => onInspect(f)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      onInspect(f)
+                    }
+                  }}
+                  aria-label={`Inspect finding ${f.finding_id}: ${f.title}`}
+                  className="cursor-pointer"
+                >
                   <td className="font-mono font-semibold whitespace-nowrap" style={{ color: 'var(--tone-cyan-text)' }}>
                     {f.finding_id}
                   </td>

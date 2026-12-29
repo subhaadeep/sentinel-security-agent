@@ -18,6 +18,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
   const [reviewer, setReviewer] = useState('Subhadeep Chowdhury')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -26,6 +27,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
       setStatus(finding.status)
       setReviewer(finding.reviewed_by || 'Subhadeep Chowdhury')
       setNotes(finding.reviewer_notes || '')
+      setSaveError('')
       if (!dialog.open) dialog.showModal()
     } else if (dialog.open) {
       dialog.close()
@@ -36,6 +38,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
     e.preventDefault()
     if (!finding) return
     setSaving(true)
+    setSaveError('')
     try {
       await onSaveReview(finding.finding_id, {
         status,
@@ -43,6 +46,12 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
         reviewed_by: reviewer,
       })
       onClose()
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? `Could not save review decision: ${err.message}`
+          : 'Could not save review decision. Please try again.',
+      )
     } finally {
       setSaving(false)
     }
@@ -65,10 +74,10 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
             <div className="space-y-1.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <SeverityBadge severity={finding.severity} />
-                <code className="text-xs px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-400 font-semibold">
+                <code className="text-xs px-2 py-0.5 rounded tone-cyan font-semibold">
                   {finding.finding_id}
                 </code>
-                <code className="text-xs px-2 py-0.5 rounded bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]">
+                <code className="text-xs px-2 py-0.5 rounded tone-slate">
                   {finding.check_id}
                 </code>
                 <StatusPill status={finding.status} />
@@ -94,19 +103,19 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
           <div className="p-6 overflow-y-auto space-y-5">
             {/* Compliance Chips */}
             <div className="flex flex-wrap gap-2 text-xs">
-              <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-semibold">
+              <span className="px-2.5 py-1 rounded-lg tone-indigo font-semibold">
                 {finding.compliance.owasp_top10_2025}
               </span>
-              <span className="px-2.5 py-1 rounded-lg bg-cyan-500/12 text-cyan-300 border border-cyan-500/25 font-mono">
+              <span className="px-2.5 py-1 rounded-lg tone-cyan font-mono">
                 {finding.compliance.owasp_wstg}
               </span>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-500/15 text-[var(--text-secondary)] font-mono">
+              <span className="px-2.5 py-1 rounded-lg tone-slate font-mono">
                 {finding.compliance.cwe_id}
               </span>
               {finding.compliance.iso27001_2022.map((iso) => (
                 <span
                   key={iso}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 font-mono"
+                  className="px-2.5 py-1 rounded-lg tone-emerald font-mono"
                 >
                   ISO 27001 {iso}
                 </span>
@@ -114,7 +123,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
               {finding.compliance.nist_csf_2.map((n) => (
                 <span
                   key={n}
-                  className="px-2.5 py-1 rounded-lg bg-sky-500/12 text-sky-300 border border-sky-500/25 font-mono"
+                  className="px-2.5 py-1 rounded-lg tone-cyan font-mono"
                 >
                   NIST CSF {n}
                 </span>
@@ -124,25 +133,29 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
             {/* Side-by-Side: AI Grounded Triage vs. Deterministic Raw Evidence */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="sentinel-card-elevated p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h2 className="text-sm font-bold flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+                    <Sparkles
+                      className="w-4 h-4"
+                      style={{ color: 'var(--tone-cyan-text)' }}
+                      aria-hidden="true"
+                    />
                     Bounded AI Triage
                   </h2>
                   {finding.ai_triage?.grounding_verified ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">
-                      <CheckCircle2 className="w-3 h-3" /> Grounding Verified
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full tone-emerald">
+                      <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Grounding Verified
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
-                      <ShieldAlert className="w-3 h-3" /> Manual Review Flagged
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full tone-amber">
+                      <ShieldAlert className="w-3 h-3" aria-hidden="true" /> Manual Review Flagged
                     </span>
                   )}
                 </div>
 
                 {finding.ai_triage ? (
                   <div className="space-y-3 text-xs leading-relaxed">
-                    <p>{finding.ai_triage.explanation}</p>
+                    <p className="text-[var(--text-primary)]">{finding.ai_triage.explanation}</p>
                     <div>
                       <div className="font-semibold text-[var(--text-secondary)] mb-1">
                         Contextual Impact
@@ -161,24 +174,33 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
                         ))}
                       </ol>
                     </div>
-                    <div className="pt-2 border-t text-[11px] space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <div
+                      className="pt-2 border-t text-[11px] space-y-1.5"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
                       <div>
-                        <span className="text-[var(--text-muted)]">Uncertainty: </span>
-                        <code className="text-amber-300">{finding.ai_triage.uncertainty_label}</code> —{' '}
-                        {finding.ai_triage.uncertainty_notes}
+                        <span className="text-[var(--text-secondary)]">Uncertainty: </span>
+                        <code
+                          className="font-semibold px-1.5 py-0.5 rounded tone-amber"
+                        >
+                          {finding.ai_triage.uncertainty_label}
+                        </code>{' '}
+                        <span className="text-[var(--text-secondary)]">
+                          — {finding.ai_triage.uncertainty_notes}
+                        </span>
                       </div>
-                      <div>
-                        <span className="text-[var(--text-muted)]">Cited Evidence Keys: </span>
+                      <div className="flex items-center flex-wrap gap-1">
+                        <span className="text-[var(--text-secondary)] mr-0.5">Cited Evidence Keys:</span>
                         {finding.ai_triage.cited_evidence_keys.map((k) => (
                           <code
                             key={k}
-                            className="mr-1 px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300"
+                            className="px-1.5 py-0.5 rounded tone-cyan font-mono"
                           >
                             {k}
                           </code>
                         ))}
                       </div>
-                      <div className="text-[var(--text-muted)]">
+                      <div className="text-[var(--text-secondary)]">
                         Provider: {finding.ai_triage.provider} ({finding.ai_triage.model}) •{' '}
                         {finding.ai_triage.latency_ms.toFixed(1)} ms • Severity ceiling respected:{' '}
                         {finding.ai_triage.severity_ceiling_respected ? 'Yes' : 'Blocked override'}
@@ -189,7 +211,8 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
                   <div className="text-xs text-[var(--text-secondary)] space-y-2">
                     <p>{finding.impact}</p>
                     <p>
-                      <strong>Recommendation:</strong> {finding.recommendation}
+                      <strong className="text-[var(--text-primary)]">Recommendation:</strong>{' '}
+                      {finding.recommendation}
                     </p>
                   </div>
                 )}
@@ -197,19 +220,23 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
 
               <div className="sentinel-card-elevated p-4 space-y-3">
                 <h2 className="text-sm font-bold flex items-center gap-1.5">
-                  <FileCode2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  <FileCode2
+                    className="w-4 h-4"
+                    style={{ color: 'var(--tone-emerald-text)' }}
+                    aria-hidden="true"
+                  />
                   Immutable Deterministic Evidence
                 </h2>
                 <p className="text-[11px] text-[var(--text-secondary)]">
                   Preserved verbatim from deterministic checks. AI output never replaces or alters raw tool evidence.
                 </p>
                 <pre
-                  className="rounded-xl p-3.5 text-[11px] overflow-x-auto max-h-72 text-slate-200"
+                  className="rounded-xl p-3.5 text-[11px] overflow-x-auto max-h-72 text-slate-100"
                   style={{ background: 'var(--bg-code)' }}
                 >
                   {JSON.stringify(finding.evidence, null, 2)}
                 </pre>
-                <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                <div className="text-[11px] font-mono text-[var(--text-secondary)] break-all">
                   Fingerprint: {finding.fingerprint} • Reproducibility: {finding.reproducibility}
                 </div>
               </div>
@@ -222,7 +249,11 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
               style={{ borderColor: 'var(--border-strong)' }}
             >
               <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+                <UserCheck
+                  className="w-4 h-4"
+                  style={{ color: 'var(--tone-cyan-text)' }}
+                  aria-hidden="true"
+                />
                 <h2 className="text-sm font-bold">Human Review &amp; Approval Gate</h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -270,6 +301,17 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
                   className="sentinel-input !text-xs"
                 />
               </div>
+
+              {saveError && (
+                <div
+                  role="alert"
+                  className="rounded-lg p-3 text-xs font-medium tone-rose flex items-center gap-2"
+                >
+                  <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{saveError}</span>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -283,7 +325,7 @@ export function FindingModal({ finding, onClose, onSaveReview }: FindingModalPro
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                  className="btn-primary-sentinel px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? 'Recording Decision...' : 'Record Review Decision'}
                 </button>

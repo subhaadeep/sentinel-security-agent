@@ -293,6 +293,10 @@ export interface HealthResponse {
   status: string
   version: string
   timestamp: string
+  hosted_port?: number
+  serverless?: boolean
+  auto_seeded?: boolean
+  modules_available?: number
   database: {
     connected: boolean
     backend: string
@@ -311,6 +315,19 @@ export interface HealthResponse {
     execution_enabled: boolean
     mode: string
   }
+}
+
+export interface ScanModuleMeta {
+  id: string
+  label: string
+  description: string
+  deep_only?: boolean
+}
+
+export interface ModulesResponse {
+  modules: ScanModuleMeta[]
+  total: number
+  all_module_ids: string[]
 }
 
 export interface EvaluationResult {

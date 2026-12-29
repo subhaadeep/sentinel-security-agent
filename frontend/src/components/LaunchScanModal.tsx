@@ -1,6 +1,6 @@
 import { Check, Cpu, Lock, Radar, Shield, ShieldAlert, ShieldCheck, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ScopeConfig } from '../types'
+import type { ScanModuleMeta, ScopeConfig } from '../types'
 import {
   ALL_SCAN_MODULE_IDS,
   SCAN_MODULES,
@@ -11,6 +11,7 @@ import {
 
 interface LaunchScanModalProps {
   open: boolean
+  availableModules?: ScanModuleMeta[]
   onClose: () => void
   onLaunch: (scope: Partial<ScopeConfig>) => Promise<void>
 }
@@ -84,7 +85,14 @@ const PROFILES = [
   },
 ] as const
 
-export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProps) {
+export function LaunchScanModal({ open, availableModules, onClose, onLaunch }: LaunchScanModalProps) {
+  const moduleCatalog = (availableModules?.length
+    ? availableModules.filter((m): m is ScanModuleMeta & { id: ScanModuleId } =>
+        ALL_SCAN_MODULE_IDS.includes(m.id as ScanModuleId),
+      )
+    : SCAN_MODULES
+  )
+  const catalogToRender = moduleCatalog.length > 0 ? moduleCatalog : SCAN_MODULES
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [targetUrl, setTargetUrl] = useState('https://example.com/')
   const [profile, setProfile] = useState<string>('passive_standard')
@@ -108,6 +116,7 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
     if (!dialog) return
     if (open && !dialog.open) {
       setError('')
+      setAuthorized(false)
       dialog.showModal()
     } else if (!open && dialog.open) {
       dialog.close()
@@ -127,28 +136,28 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
   }
 
   const toggleModule = (modId: ScanModuleId) => {
-    setSelectedModules((prev) => {
-      const exists = prev.includes(modId)
-      const next = exists ? prev.filter((id) => id !== modId) : [...prev, modId]
-      const ordered = ALL_SCAN_MODULE_IDS.filter((id) => next.includes(id))
+    const exists = selectedModules.includes(modId)
+    const next = exists
+      ? selectedModules.filter((id) => id !== modId)
+      : [...selectedModules, modId]
+    const ordered = ALL_SCAN_MODULE_IDS.filter((id) => next.includes(id))
 
-      if (ordered.length === ALL_SCAN_MODULE_IDS.length) {
-        setProfile('deep_scan')
+    setSelectedModules(ordered)
+    if (ordered.length === ALL_SCAN_MODULE_IDS.length) {
+      setProfile('deep_scan')
+      setIsCustomModules(false)
+    } else {
+      const matched = PROFILES.find((p) => sameModuleSet(ordered, getPresetModules(p.id)))
+      if (matched && !exists) {
+        setProfile(matched.id)
         setIsCustomModules(false)
       } else {
-        const matched = PROFILES.find((p) => sameModuleSet(ordered, getPresetModules(p.id)))
-        if (matched && !exists) {
-          setProfile(matched.id)
-          setIsCustomModules(false)
-        } else {
-          setIsCustomModules(true)
-          if (profile === 'deep_scan') {
-            setProfile('passive_standard')
-          }
+        setIsCustomModules(true)
+        if (profile === 'deep_scan') {
+          setProfile('passive_standard')
         }
       }
-      return ordered
-    })
+    }
     if (error) setError('')
   }
 
@@ -341,7 +350,7 @@ export function LaunchScanModal({ open, onClose, onLaunch }: LaunchScanModalProp
             </button>
           </div>
           <div role="group" aria-label="Modal Scan Engine Modules" className="flex flex-wrap gap-1.5">
-            {SCAN_MODULES.map((mod) => {
+            {catalogToRender.map((mod) => {
               const active = selectedModules.includes(mod.id)
               return (
                 <button

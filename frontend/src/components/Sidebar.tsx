@@ -108,8 +108,12 @@ export function Sidebar({
                   </span>
                 )}
                 {item.id === 'deep-intel' && deepIntelCount > 0 && (
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tone-indigo">
-                    {deepIntelCount}
+                  <span
+                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full tone-indigo"
+                    title={`${deepIntelCount} scan engine${deepIntelCount === 1 ? '' : 's'} executed`}
+                    aria-label={`${deepIntelCount} scan engines executed`}
+                  >
+                    {deepIntelCount}/8
                   </span>
                 )}
                 {item.id === 'prompt-shield' && promptInjectionCount > 0 && (

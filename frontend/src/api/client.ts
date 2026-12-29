@@ -1,12 +1,22 @@
 import type {
   EvaluationResult,
   HealthResponse,
+  ModulesResponse,
   ReviewStatus,
   ScanDiff,
   ScanListItem,
   ScanRun,
   ScopeConfig,
 } from '../types'
+
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init)
@@ -18,18 +28,21 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore parse errors
     }
-    throw new Error(msg)
+    throw new ApiError(msg, res.status)
   }
   return res.json() as Promise<T>
 }
 
 export const api = {
   health: () => req<HealthResponse>('/api/health'),
+  listModules: () => req<ModulesResponse>('/api/modules'),
   profiles: () => req<{ profiles: Record<string, Record<string, unknown>> }>('/api/profiles'),
   listScans: () => req<{ scans: ScanListItem[] }>('/api/scans'),
   getScan: (scanId: string) => req<ScanRun>(`/api/scans/${encodeURIComponent(scanId)}`),
   deleteScan: (scanId: string) =>
     req<{ deleted: boolean }>(`/api/scans/${encodeURIComponent(scanId)}`, { method: 'DELETE' }),
+  rescoreScan: (scanId: string) =>
+    req<ScanRun>(`/api/scans/${encodeURIComponent(scanId)}/rescore`, { method: 'POST' }),
 
   startScan: (scope: Partial<ScopeConfig>) =>
     req<{ scan_id: string; status: string; stream_url?: string } & Partial<ScanRun>>('/api/scans', {
