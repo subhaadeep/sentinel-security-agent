@@ -12,7 +12,15 @@ export function PostureGauge({ score, grade, label = 'Passive Posture' }: Postur
   const dashOffset = circumference * (1 - visualPct / 100)
 
   const strokeColor =
-    clamped >= 85 ? '#10b981' : clamped >= 68 ? '#22d3ee' : clamped >= 50 ? '#f59e0b' : '#f43f5e'
+    clamped >= 85 ? '#10b981' : clamped >= 68 ? '#0ea5e9' : clamped >= 50 ? '#f59e0b' : '#f43f5e'
+  const textColor =
+    clamped >= 85
+      ? 'var(--tone-emerald-text)'
+      : clamped >= 68
+        ? 'var(--tone-cyan-text)'
+        : clamped >= 50
+          ? 'var(--tone-amber-text)'
+          : 'var(--tone-rose-text)'
 
   return (
     <div className="relative flex flex-col items-center justify-center select-none">
@@ -70,7 +78,7 @@ export function PostureGauge({ score, grade, label = 'Passive Posture' }: Postur
           x="78"
           y="97"
           textAnchor="middle"
-          fill={strokeColor}
+          fill={textColor}
           className="font-mono"
           fontSize="13"
           fontWeight="600"

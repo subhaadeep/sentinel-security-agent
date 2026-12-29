@@ -34,7 +34,7 @@ export function PipelineStepper({ metrics, activeStage, running }: PipelineStepp
           </p>
         </div>
         {running ? (
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-400 border border-cyan-500/35">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tone-cyan">
             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
             Live Stream Active
           </span>
@@ -61,33 +61,59 @@ export function PipelineStepper({ metrics, activeStage, running }: PipelineStepp
               className="rounded-xl p-2.5 border transition-all flex flex-col justify-between min-h-[76px]"
               style={{
                 borderColor: isCurrent
-                  ? 'var(--accent-cyan)'
+                  ? 'var(--tone-cyan-border)'
                   : isDone
-                    ? 'rgba(16, 185, 129, 0.35)'
-                    : 'var(--border-subtle)',
+                    ? 'var(--tone-emerald-border)'
+                    : isFailed
+                      ? 'var(--tone-rose-border)'
+                      : 'var(--border-subtle)',
                 background: isCurrent
-                  ? 'rgba(34, 211, 238, 0.12)'
+                  ? 'var(--tone-cyan-bg)'
                   : isDone
-                    ? 'rgba(16, 185, 129, 0.06)'
-                    : 'var(--bg-surface-elevated)',
+                    ? 'var(--tone-emerald-bg)'
+                    : isFailed
+                      ? 'var(--tone-rose-bg)'
+                      : 'var(--bg-surface-elevated)',
               }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono text-[var(--text-muted)]">0{idx + 1}</span>
+                <span className="text-[10px] font-mono text-[var(--text-secondary)]">0{idx + 1}</span>
                 {isCurrent ? (
-                  <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="w-3.5 h-3.5 animate-spin"
+                    style={{ color: 'var(--tone-cyan-text)' }}
+                    aria-hidden="true"
+                  />
                 ) : isDone ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2
+                    className="w-3.5 h-3.5"
+                    style={{ color: 'var(--tone-emerald-text)' }}
+                    aria-hidden="true"
+                  />
                 ) : isSkipped ? (
-                  <SkipForward className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                  <SkipForward
+                    className="w-3.5 h-3.5"
+                    style={{ color: 'var(--tone-slate-text)' }}
+                    aria-hidden="true"
+                  />
                 ) : isFailed ? (
-                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" aria-hidden="true" />
+                  <ShieldAlert
+                    className="w-3.5 h-3.5"
+                    style={{ color: 'var(--tone-rose-text)' }}
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Circle className="w-3.5 h-3.5 text-slate-500/40" aria-hidden="true" />
+                  <Circle
+                    className="w-3.5 h-3.5 opacity-40"
+                    style={{ color: 'var(--text-secondary)' }}
+                    aria-hidden="true"
+                  />
                 )}
               </div>
               <div>
-                <div className="text-xs font-semibold leading-tight mt-1">{st.label}</div>
+                <div className="text-xs font-semibold leading-tight mt-1 text-[var(--text-primary)]">
+                  {st.label}
+                </div>
                 <div className="text-[10px] font-mono text-[var(--text-secondary)] mt-0.5">
                   {metric ? `${metric.duration_ms.toFixed(0)}ms` : isCurrent ? 'running' : 'idle'}
                 </div>

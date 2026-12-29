@@ -1,5 +1,7 @@
-import { Download, FlaskConical, Moon, Plus, Shield, Sun } from 'lucide-react'
+import { ChevronDown, Download, FileCode2, FileJson, FileText, FlaskConical, Moon, Plus, Shield, Sun } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { NavTab, ScanListItem, ScanRun } from '../types'
+import type { ExportFormat } from '../utils/clientExports'
 import { getEffectiveTheme, getStoredTheme, toggleTwoStateTheme, type ThemeChoice } from '../utils/theme'
 
 interface TopBarProps {
@@ -8,6 +10,7 @@ interface TopBarProps {
   scans: ScanListItem[]
   selectedScan: ScanRun | null
   onSelectScan: (scanId: string) => void
+  onExport: (format: ExportFormat) => void
   onOpenNewScan: () => void
   onLaunchDojo: (mode: 'vulnerable' | 'remediated', deepScan?: boolean) => void
   isScanning: boolean
@@ -27,12 +30,20 @@ const TAB_TITLES: Record<NavTab, string> = {
   settings: 'Settings, AI Providers & Database',
 }
 
+const EXPORT_ITEMS: Array<{ id: ExportFormat; label: string; desc: string; icon: typeof FileText }> = [
+  { id: 'html', label: 'HTML Report', desc: 'Executive browser view', icon: FileText },
+  { id: 'json', label: 'JSON Export', desc: 'Full structured scan run', icon: FileJson },
+  { id: 'sarif', label: 'SARIF 2.1.0', desc: 'CI/CD & GitHub Security', icon: FileCode2 },
+  { id: 'md', label: 'Markdown (.md)', desc: 'Docs & PR summary', icon: FileText },
+]
+
 export function TopBar({
   activeTab,
   onSelectTab,
   scans,
   selectedScan,
   onSelectScan,
+  onExport,
   onOpenNewScan,
   onLaunchDojo,
   isScanning,
@@ -40,6 +51,26 @@ export function TopBar({
   onThemeChange,
 }: TopBarProps) {
   const renderedTheme = getEffectiveTheme(theme)
+  const [exportOpen, setExportOpen] = useState(false)
+  const exportMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!exportOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [exportOpen])
 
   const handleQuickToggle = () => {
     const next = toggleTwoStateTheme()
@@ -92,7 +123,7 @@ export function TopBar({
             aria-label="Select Assessment Run"
             value={selectedScan?.scan_id || ''}
             onChange={(e) => onSelectScan(e.target.value)}
-            className="sentinel-input !py-1.5 !px-2.5 !text-xs !w-auto max-w-[300px] font-mono"
+            className="sentinel-input !py-1.5 !px-2.5 !text-xs !w-auto max-w-[240px] sm:max-w-[300px] font-mono"
           >
             {scans.map((s) => (
               <option key={s.scan_id} value={s.scan_id}>
@@ -102,35 +133,68 @@ export function TopBar({
           </select>
         )}
 
-        {/* Quick Export Links */}
+        {/* Responsive Export Dropdown Menu (all breakpoints: 1440 / 768 / 390) */}
         {selectedScan && (
-          <div className="hidden xl:flex items-center gap-1">
-            <a
-              href={`/api/scans/${encodeURIComponent(selectedScan.scan_id)}/export/html`}
-              target="_blank"
-              rel="noreferrer"
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5 transition-colors"
+          <div ref={exportMenuRef} className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              aria-controls="topbar-export-menu"
+              onClick={() => setExportOpen((o) => !o)}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent-cyan)' }} aria-hidden="true" />
-              HTML
-            </a>
-            <a
-              href={`/api/scans/${encodeURIComponent(selectedScan.scan_id)}/export/json`}
-              download
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              JSON
-            </a>
-            <a
-              href={`/api/scans/${encodeURIComponent(selectedScan.scan_id)}/export/sarif`}
-              download
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              SARIF
-            </a>
+              <span>Export</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-70 transition-transform ${exportOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {exportOpen && (
+              <div
+                id="topbar-export-menu"
+                role="menu"
+                aria-label="Export Assessment Reports"
+                className="absolute right-0 mt-1.5 w-52 rounded-xl border p-1.5 shadow-xl z-40 animate-panel-in"
+                style={{
+                  background: 'var(--bg-surface)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                {EXPORT_ITEMS.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <button
+                      key={item.id}
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setExportOpen(false)
+                        onExport(item.id)
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--bg-surface-hover)] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    >
+                      <Icon
+                        className="w-4 h-4 shrink-0"
+                        style={{ color: 'var(--tone-cyan-text)' }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--text-primary)] leading-tight">
+                          {item.label}
+                        </div>
+                        <div className="text-[10.5px] text-[var(--text-secondary)] truncate">
+                          {item.desc}
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -170,9 +234,9 @@ export function TopBar({
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           {renderedTheme === 'dark' ? (
-            <Sun className="w-4 h-4 text-amber-300" aria-hidden="true" />
+            <Sun className="w-4 h-4" style={{ color: 'var(--tone-amber-text)' }} aria-hidden="true" />
           ) : (
-            <Moon className="w-4 h-4 text-indigo-700" aria-hidden="true" />
+            <Moon className="w-4 h-4" style={{ color: 'var(--tone-indigo-text)' }} aria-hidden="true" />
           )}
         </button>
       </div>

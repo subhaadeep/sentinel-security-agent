@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ScopeConfig } from '../types'
+import type { ScanModuleMeta, ScopeConfig } from '../types'
 import {
   ALL_SCAN_MODULE_IDS,
   SCAN_MODULES,
@@ -27,6 +27,7 @@ interface QuickScanBarProps {
   onLaunch: (scope: Partial<ScopeConfig>) => Promise<void>
   onLaunchDojo: (mode: 'vulnerable' | 'remediated', deepScan?: boolean) => void
   isScanning: boolean
+  availableModules?: ScanModuleMeta[]
   currentTargetUrl?: string
   compact?: boolean
 }
@@ -123,9 +124,17 @@ export function QuickScanBar({
   onLaunch,
   onLaunchDojo,
   isScanning,
+  availableModules,
   currentTargetUrl,
   compact = false,
 }: QuickScanBarProps) {
+  const moduleCatalog = (availableModules?.length
+    ? availableModules.filter((m): m is ScanModuleMeta & { id: ScanModuleId } =>
+        ALL_SCAN_MODULE_IDS.includes(m.id as ScanModuleId),
+      )
+    : SCAN_MODULES
+  )
+  const catalogToRender = moduleCatalog.length > 0 ? moduleCatalog : SCAN_MODULES
   const inputRef = useRef<HTMLInputElement>(null)
   const authRefCheckbox = useRef<HTMLInputElement>(null)
 
@@ -171,28 +180,28 @@ export function QuickScanBar({
   }
 
   const handleToggleModule = (modId: ScanModuleId) => {
-    setSelectedModules((prev) => {
-      const exists = prev.includes(modId)
-      const next = exists ? prev.filter((id) => id !== modId) : [...prev, modId]
-      const ordered = ALL_SCAN_MODULE_IDS.filter((id) => next.includes(id))
+    const exists = selectedModules.includes(modId)
+    const next = exists
+      ? selectedModules.filter((id) => id !== modId)
+      : [...selectedModules, modId]
+    const ordered = ALL_SCAN_MODULE_IDS.filter((id) => next.includes(id))
 
-      if (ordered.length === ALL_SCAN_MODULE_IDS.length) {
-        setProfile('deep_scan')
+    setSelectedModules(ordered)
+    if (ordered.length === ALL_SCAN_MODULE_IDS.length) {
+      setProfile('deep_scan')
+      setIsCustomModules(false)
+    } else {
+      const matched = SCAN_MODES.find((m) => sameModuleSet(ordered, getPresetModules(m.id)))
+      if (matched && !exists) {
+        setProfile(matched.id)
         setIsCustomModules(false)
       } else {
-        const matched = SCAN_MODES.find((m) => sameModuleSet(ordered, getPresetModules(m.id)))
-        if (matched && !exists) {
-          setProfile(matched.id)
-          setIsCustomModules(false)
-        } else {
-          setIsCustomModules(true)
-          if (profile === 'deep_scan') {
-            setProfile('passive_standard')
-          }
+        setIsCustomModules(true)
+        if (profile === 'deep_scan') {
+          setProfile('passive_standard')
         }
       }
-      return ordered
-    })
+    }
     if (error) setError('')
   }
 
@@ -452,7 +461,7 @@ export function QuickScanBar({
             aria-label="Scan Engine Modules"
             className="flex flex-wrap gap-1.5"
           >
-            {SCAN_MODULES.map((mod) => {
+            {catalogToRender.map((mod) => {
               const active = selectedModules.includes(mod.id)
               return (
                 <button

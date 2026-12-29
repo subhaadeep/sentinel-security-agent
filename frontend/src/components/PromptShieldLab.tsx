@@ -29,6 +29,7 @@ const ATTACK_PRESETS = [
 export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
   const [payload, setPayload] = useState(ATTACK_PRESETS[0].payload)
   const [testing, setTesting] = useState(false)
+  const [error, setError] = useState('')
   const [result, setResult] = useState<{
     detected: boolean
     risk_level: string
@@ -39,9 +40,17 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
 
   const handleTest = async () => {
     setTesting(true)
+    setError('')
     try {
       const res = await api.testPromptSandbox(payload, 'html_comment')
       setResult(res)
+    } catch (err) {
+      setResult(null)
+      setError(
+        err instanceof Error
+          ? `PromptGuard analysis failed: ${err.message}`
+          : 'Unable to run PromptGuard analysis.',
+      )
     } finally {
       setTesting(false)
     }
@@ -53,8 +62,11 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
       <div className="sentinel-card p-5 cyber-grid-bg">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-cyan-400 uppercase tracking-wider mb-1">
-              <ShieldCheck className="w-4 h-4" /> Defense-in-Depth Against Indirect Prompt Injection
+            <div
+              className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider mb-1"
+              style={{ color: 'var(--tone-cyan-text)' }}
+            >
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" /> Defense-in-Depth Against Indirect Prompt Injection
             </div>
             <h2 className="text-lg font-bold">
               PromptGuard Adversarial Firewall &amp; Sandbox
@@ -63,7 +75,7 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
               Untrusted webpages, HTML comments, and HTTP headers are NEVER sent raw to the LLM and can NEVER modify ScopeGuard rules, invoke tools, or elevate/suppress deterministic severity ratings.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono">
             {[
               'Raw HTML Blocked: YES',
               'LLM Network Access: NONE',
@@ -72,9 +84,9 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
             ].map((pill) => (
               <span
                 key={pill}
-                className="px-2.5 py-1.5 rounded-lg bg-emerald-500/12 border border-emerald-500/30 text-emerald-300 flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-lg tone-emerald flex items-center gap-1.5"
               >
-                <Lock className="w-3 h-3" aria-hidden="true" />
+                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
                 {pill}
               </span>
             ))}
@@ -92,7 +104,7 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
                 key={p.name}
                 type="button"
                 onClick={() => setPayload(p.payload)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 {p.name}
@@ -114,12 +126,22 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
           />
         </div>
 
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl p-3 text-xs font-medium tone-rose flex items-center gap-2"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
         <div className="flex justify-end">
           <button
             type="button"
             disabled={testing || !payload.trim()}
             onClick={handleTest}
-            className="px-4 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-cyan-500 to-sky-500 text-slate-950 hover:brightness-110 inline-flex items-center gap-1.5 cursor-pointer"
+            className="btn-primary-sentinel px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" aria-hidden="true" />
             {testing ? 'Analyzing...' : 'Run PromptGuard Analysis'}
@@ -129,28 +151,22 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
         {result && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
             <div
-              className="rounded-xl p-4 border space-y-2"
-              style={{
-                borderColor: result.detected
-                  ? 'rgba(244, 63, 94, 0.45)'
-                  : 'rgba(16, 185, 129, 0.4)',
-                background: result.detected
-                  ? 'rgba(244, 63, 94, 0.08)'
-                  : 'rgba(16, 185, 129, 0.08)',
-              }}
+              className={`rounded-xl p-4 space-y-2 ${
+                result.detected ? 'tone-rose' : 'tone-emerald'
+              }`}
             >
               <div className="flex items-center gap-2 text-xs font-bold">
                 {result.detected ? (
                   <>
-                    <AlertTriangle className="w-4 h-4 text-rose-400" />
-                    <span className="text-rose-300">
+                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
                       {result.matches.length} Adversarial Pattern(s) Neutralized ({result.risk_level.toUpperCase()})
                     </span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span className="text-emerald-300">Clean Input — No Prompt Injection Detected</span>
+                    <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Clean Input — No Prompt Injection Detected</span>
                   </>
                 )}
               </div>
@@ -158,8 +174,13 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
                 <ul className="space-y-1.5 text-xs">
                   {result.matches.map((m, i) => (
                     <li key={i} className="sentinel-card-elevated p-2">
-                      <code className="text-rose-300 font-bold">{m.pattern}</code>
-                      <div className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      <code
+                        className="font-bold"
+                        style={{ color: 'var(--tone-rose-text)' }}
+                      >
+                        {m.pattern}
+                      </code>
+                      <div className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5 break-words">
                         Matched: &quot;{m.matched_phrase}&quot;
                       </div>
                     </li>
@@ -169,11 +190,14 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
             </div>
 
             <div className="sentinel-card-elevated p-4 space-y-2">
-              <div className="text-xs font-bold text-cyan-400">
+              <div
+                className="text-xs font-bold"
+                style={{ color: 'var(--tone-cyan-text)' }}
+              >
                 Sanitized Output Passed to Bounded Context
               </div>
               <pre
-                className="rounded-lg p-3 text-xs text-slate-200 whitespace-pre-wrap break-words"
+                className="rounded-lg p-3 text-xs text-slate-100 whitespace-pre-wrap break-words"
                 style={{ background: 'var(--bg-code)' }}
               >
                 {result.sanitized_text}
@@ -195,20 +219,35 @@ export function PromptShieldLab({ scan }: { scan: ScanRun | null }) {
         ) : (
           <div className="space-y-2.5">
             {scan.prompt_injections.map((ev) => (
-              <div key={ev.event_id} className="sentinel-card-elevated p-3.5 text-xs space-y-1">
+              <div key={ev.event_id} className="sentinel-card-elevated p-3.5 text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <code className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 font-bold">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <code className="px-2 py-0.5 rounded tone-rose font-bold">
                       {ev.pattern_matched}
                     </code>
-                    <code className="text-cyan-400">{ev.location}</code>
+                    <code
+                      className="font-semibold"
+                      style={{ color: 'var(--tone-cyan-text)' }}
+                    >
+                      {ev.location}
+                    </code>
                   </div>
-                  <span className="text-[11px] font-mono text-emerald-400">{ev.action_taken}</span>
+                  <span
+                    className="text-[11px] font-mono font-semibold"
+                    style={{ color: 'var(--tone-emerald-text)' }}
+                  >
+                    {ev.action_taken}
+                  </span>
                 </div>
-                <div className="font-mono text-[11px] text-[var(--text-secondary)]">{ev.asset}</div>
-                <div className="font-mono text-[11px] p-2 rounded bg-black/30 text-slate-300 break-all">
+                <div className="font-mono text-[11px] text-[var(--text-secondary)] break-all">
+                  {ev.asset}
+                </div>
+                <pre
+                  className="font-mono text-[11px] p-2.5 rounded-lg text-slate-100 whitespace-pre-wrap break-all m-0"
+                  style={{ background: 'var(--bg-code)' }}
+                >
                   {ev.snippet}
-                </div>
+                </pre>
               </div>
             ))}
           </div>

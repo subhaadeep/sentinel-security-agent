@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertTriangle,
   CheckCircle2,
   Cookie,
   ExternalLink,
@@ -8,6 +9,7 @@ import {
   Lock,
   Radar,
   Radio,
+  RefreshCw,
   Shield,
   ShieldAlert,
   ShieldBan,
@@ -15,6 +17,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -30,11 +33,13 @@ import type {
   NavTab,
   PillarScore,
   ScanListItem,
+  ScanModuleMeta,
   ScanRun,
   ScopeConfig,
   Severity,
   StageMetric,
 } from '../types'
+import type { ExportFormat } from '../utils/clientExports'
 import { PipelineStepper } from './PipelineStepper'
 import { PostureGauge } from './PostureGauge'
 import { QuickScanBar } from './QuickScanBar'
@@ -46,8 +51,12 @@ interface OverviewViewProps {
   liveStages: StageMetric[]
   activeStage: string | null
   isScanning: boolean
+  isRescoring?: boolean
+  availableModules?: ScanModuleMeta[]
   onSelectScan: (scanId: string) => void
   onDeleteScan: (scanId: string) => void
+  onRescoreScan?: (scanId: string) => void
+  onExport?: (format: ExportFormat) => void
   onInspectFinding: (f: Finding) => void
   onNavigate: (tab: NavTab) => void
   onLaunchDojo: (mode: 'vulnerable' | 'remediated', deepScan?: boolean) => void
@@ -127,14 +136,26 @@ export function OverviewView({
   liveStages,
   activeStage,
   isScanning,
+  isRescoring = false,
+  availableModules,
   onSelectScan,
   onDeleteScan,
+  onRescoreScan,
+  onExport,
   onInspectFinding,
   onNavigate,
   onLaunchDojo,
   onLaunchScan,
   onOpenNewScan,
 }: OverviewViewProps) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!confirmDeleteId) return
+    const timer = window.setTimeout(() => setConfirmDeleteId(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [confirmDeleteId])
+
   if (!scan && !isScanning) {
     return (
       <div className="space-y-6 max-w-5xl mx-auto mt-2 animate-panel-in">
@@ -151,6 +172,7 @@ export function OverviewView({
         </div>
 
         <QuickScanBar
+          availableModules={availableModules}
           onLaunch={onLaunchScan}
           onLaunchDojo={onLaunchDojo}
           isScanning={isScanning}
@@ -266,11 +288,28 @@ export function OverviewView({
       {/* Hero Quick-Scan Bar (Always accessible at the top) */}
       <QuickScanBar
         compact
+        availableModules={availableModules}
         currentTargetUrl={scan?.scope.target_url}
         onLaunch={onLaunchScan}
         onLaunchDojo={onLaunchDojo}
         isScanning={isScanning}
       />
+
+      {/* Error / Blocked Scan Message Banner */}
+      {scan && scan.error_message && (
+        <div
+          role="alert"
+          className="rounded-xl p-4 tone-rose flex items-start gap-2.5 text-xs"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-0.5 min-w-0">
+            <div className="font-bold">
+              Scan {scan.status === 'blocked' ? 'Blocked by Policy' : 'Encountered an Error'}
+            </div>
+            <p className="text-[var(--text-primary)] break-words">{scan.error_message}</p>
+          </div>
+        </div>
+      )}
 
       {/* Crisp Hero Security Posture Banner (sized cleanly above the fold at 1440x900) */}
       {scan && (
@@ -323,16 +362,28 @@ export function OverviewView({
                 >
                   Run Remediated Lab &amp; Retest
                 </button>
-                <a
-                  href={`/api/scans/${encodeURIComponent(scan.scan_id)}/export/html`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  Executive HTML Report
-                  <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
-                </a>
+                {onExport ? (
+                  <button
+                    type="button"
+                    onClick={() => onExport('html')}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5 cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    Executive HTML Report
+                    <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <a
+                    href={`/api/scans/${encodeURIComponent(scan.scan_id)}/export/html`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold border hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    Executive HTML Report
+                    <ExternalLink className="w-3 h-3 opacity-70" aria-hidden="true" />
+                  </a>
+                )}
               </div>
             </div>
 
@@ -425,9 +476,27 @@ export function OverviewView({
                 Calibrated deduplicated scoring — each check deducts once per domain instead of multiplying across pages.
               </p>
             </div>
-            <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-full tone-slate">
-              Total: {scan.summary.security_score.toFixed(1)} / 100
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              {onRescoreScan && (
+                <button
+                  type="button"
+                  disabled={isRescoring || isScanning}
+                  onClick={() => onRescoreScan(scan.scan_id)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold border text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                  title="Recompute this scan's score using the active calibrated rubric"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${isRescoring ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  {isRescoring ? 'Recalculating…' : 'Recalculate Score'}
+                </button>
+              )}
+              <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-full tone-slate">
+                Total: {scan.summary.security_score.toFixed(1)} / 100
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
@@ -611,8 +680,8 @@ export function OverviewView({
                     <code className="text-[10px] font-mono font-semibold" style={{ color: 'var(--tone-emerald-text)' }}>
                       {ctrl.control_id}
                     </code>
-                    <span className="text-[10px] text-[var(--text-muted)]">•</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">{ctrl.pillar}</span>
+                    <span className="text-[10px] text-[var(--text-secondary)]" aria-hidden="true">•</span>
+                    <span className="text-[10px] font-medium text-[var(--text-secondary)]">{ctrl.pillar}</span>
                   </div>
                 </div>
               </div>
@@ -792,14 +861,38 @@ export function OverviewView({
                         {item.target_url} • {item.total_findings} instances
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete scan ${item.scan_id}`}
-                      onClick={() => onDeleteScan(item.scan_id)}
-                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-500 hover:bg-[var(--tone-rose-bg)] cursor-pointer transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                    {confirmDeleteId === item.scan_id ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null)
+                            onDeleteScan(item.scan_id)
+                          }}
+                          className="px-2 py-1 rounded-lg text-[10.5px] font-bold tone-rose hover:brightness-95 cursor-pointer whitespace-nowrap"
+                          aria-label={`Confirm delete scan ${item.scan_id}`}
+                        >
+                          Confirm?
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-1.5 py-1 rounded-lg text-[10.5px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                          aria-label="Cancel delete"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Delete scan ${item.scan_id}`}
+                        onClick={() => setConfirmDeleteId(item.scan_id)}
+                        className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--tone-rose-text)] hover:bg-[var(--tone-rose-bg)] cursor-pointer transition-colors shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 )
               })}

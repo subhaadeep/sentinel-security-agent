@@ -3,12 +3,12 @@ import type { ScanRun, Severity } from '../types'
 
 const SEV_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 }
 const SEV_NODE_COLOR: Record<Severity | 'clean', string> = {
-  critical: '#f43f5e',
-  high: '#f97316',
-  medium: '#eab308',
-  low: '#38bdf8',
-  info: '#94a3b8',
-  clean: '#10b981',
+  critical: '#e11d48',
+  high: '#ea580c',
+  medium: '#d97706',
+  low: '#0284c7',
+  info: '#64748b',
+  clean: '#059669',
 }
 
 export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
@@ -45,12 +45,12 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
               In-scope discovered assets colored by highest severity vs. out-of-scope URLs and redirects quarantined by ScopeGuard.
             </p>
           </div>
-          <div className="flex items-center gap-3 text-[11px]">
+          <div className="flex items-center gap-3 text-[11px] text-[var(--text-primary)] flex-wrap">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Clean / Hardened
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Clean / Hardened
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Medium
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Medium
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-orange-500" /> High / Critical
@@ -67,22 +67,14 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
           role="img"
           aria-label="Attack surface topology showing authorized assets and blocked out-of-scope boundary"
         >
-          <defs>
-            <linearGradient id="scopeWall" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.1" />
-              <stop offset="50%" stopColor="#f43f5e" stopOpacity="0.7" />
-              <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.1" />
-            </linearGradient>
-          </defs>
-
           {/* Scope Boundary Firewall Line */}
           <line
             x1="575"
             y1="26"
             x2="575"
             y2={height - 20}
-            stroke="#f43f5e"
-            strokeOpacity="0.62"
+            stroke="var(--accent-rose)"
+            strokeOpacity="0.65"
             strokeWidth="2"
             strokeDasharray="6 6"
           />
@@ -90,7 +82,7 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
             x="575"
             y="16"
             textAnchor="middle"
-            fill="#fb7185"
+            fill="var(--tone-rose-text)"
             fontSize="10"
             fontWeight="700"
             className="font-mono"
@@ -109,7 +101,7 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
                   d={`M ${originX + 68} ${originY} C ${originX + 145} ${originY}, 240 ${y}, 310 ${y}`}
                   fill="none"
                   stroke={color}
-                  strokeOpacity="0.45"
+                  strokeOpacity="0.52"
                   strokeWidth="2"
                 />
                 <rect
@@ -126,7 +118,7 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
                 <text
                   x="339"
                   y={y - 2}
-                  fill="currentColor"
+                  fill="var(--text-primary)"
                   fontSize="11.5"
                   fontWeight="600"
                   className="font-mono"
@@ -140,7 +132,13 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
                     }
                   })()}
                 </text>
-                <text x="339" y={y + 11} fill="#94a3b8" fontSize="9.5" className="font-mono">
+                <text
+                  x="339"
+                  y={y + 11}
+                  fill="var(--text-secondary)"
+                  fontSize="9.5"
+                  className="font-mono"
+                >
                   HTTP {asset.status_code ?? 'ERR'} • {asset.page_type} • {asset.response_time_ms.toFixed(0)}ms
                 </text>
               </g>
@@ -155,7 +153,7 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
                 <path
                   d={`M 545 ${originY} C 570 ${originY}, 590 ${y}, 615 ${y}`}
                   fill="none"
-                  stroke="#f43f5e"
+                  stroke="var(--accent-rose)"
                   strokeDasharray="4 4"
                   strokeOpacity="0.65"
                   strokeWidth="1.6"
@@ -166,14 +164,27 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
                   width="245"
                   height="36"
                   rx="10"
-                  fill="rgba(244, 63, 94, 0.08)"
-                  stroke="rgba(244, 63, 94, 0.5)"
+                  fill="var(--tone-rose-bg)"
+                  stroke="var(--tone-rose-border)"
                   strokeWidth="1.2"
                 />
-                <text x="628" y={y - 2} fill="#fb7185" fontSize="11" fontWeight="700" className="font-mono">
+                <text
+                  x="628"
+                  y={y - 2}
+                  fill="var(--tone-rose-text)"
+                  fontSize="11"
+                  fontWeight="700"
+                  className="font-mono"
+                >
                   BLOCKED [{blk.context}]
                 </text>
-                <text x="628" y={y + 11} fill="#cbd5e1" fontSize="9.5" className="font-mono">
+                <text
+                  x="628"
+                  y={y + 11}
+                  fill="var(--text-secondary)"
+                  fontSize="9.5"
+                  className="font-mono"
+                >
                   {blk.url.length > 34 ? blk.url.slice(0, 33) + '…' : blk.url}
                 </text>
               </g>
@@ -187,17 +198,40 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
             width="154"
             height="68"
             rx="14"
-            fill="rgba(34, 211, 238, 0.14)"
-            stroke="#22d3ee"
+            fill="var(--tone-cyan-bg)"
+            stroke="var(--accent-cyan)"
             strokeWidth="2"
           />
-          <text x="101" y={originY - 8} textAnchor="middle" fill="#22d3ee" fontSize="10" fontWeight="700" className="font-mono">
+          <text
+            x="101"
+            y={originY - 8}
+            textAnchor="middle"
+            fill="var(--tone-cyan-text)"
+            fontSize="10"
+            fontWeight="700"
+            className="font-mono"
+          >
             AUTHORIZED SEED
           </text>
-          <text x="101" y={originY + 10} textAnchor="middle" fill="currentColor" fontSize="12" fontWeight="700" className="font-mono">
+          <text
+            x="101"
+            y={originY + 10}
+            textAnchor="middle"
+            fill="var(--text-primary)"
+            fontSize="12"
+            fontWeight="700"
+            className="font-mono"
+          >
             {scan.tls_info?.host || 'target'}
           </text>
-          <text x="101" y={originY + 24} textAnchor="middle" fill="#94a3b8" fontSize="9.5" className="font-mono">
+          <text
+            x="101"
+            y={originY + 24}
+            textAnchor="middle"
+            fill="var(--text-secondary)"
+            fontSize="9.5"
+            className="font-mono"
+          >
             {scan.assets.length} assets • {scan.blocked_urls.length} blocked
           </text>
         </svg>
@@ -208,38 +242,50 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
         {/* TLS Transport Card */}
         <div className="sentinel-card p-5">
           <div className="flex items-center gap-2 mb-3">
-            <Lock className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+            <Lock
+              className="w-4 h-4"
+              style={{ color: 'var(--tone-cyan-text)' }}
+              aria-hidden="true"
+            />
             <h3 className="text-sm font-bold">HTTPS / TLS Transport Inspection</h3>
           </div>
           {scan.tls_info ? (
             <dl className="grid grid-cols-2 gap-3 text-xs">
               <div className="sentinel-card-elevated p-3">
-                <dt className="text-[var(--text-muted)]">HTTPS Enabled</dt>
+                <dt className="text-[var(--text-secondary)]">HTTPS Enabled</dt>
                 <dd className="font-mono font-bold mt-1">
                   {scan.tls_info.https_enabled ? (
-                    <span className="text-emerald-400 inline-flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Yes ({scan.tls_info.protocol_version || 'TLS'})
+                    <span
+                      className="inline-flex items-center gap-1"
+                      style={{ color: 'var(--tone-emerald-text)' }}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> Yes ({scan.tls_info.protocol_version || 'TLS'})
                     </span>
                   ) : (
-                    <span className="text-rose-400 inline-flex items-center gap-1">
-                      <AlertOctagon className="w-3.5 h-3.5" /> Plain HTTP
+                    <span
+                      className="inline-flex items-center gap-1"
+                      style={{ color: 'var(--tone-rose-text)' }}
+                    >
+                      <AlertOctagon className="w-3.5 h-3.5" aria-hidden="true" /> Plain HTTP
                     </span>
                   )}
                 </dd>
               </div>
               <div className="sentinel-card-elevated p-3">
-                <dt className="text-[var(--text-muted)]">Host &amp; Port</dt>
-                <dd className="font-mono font-semibold mt-1">
+                <dt className="text-[var(--text-secondary)]">Host &amp; Port</dt>
+                <dd className="font-mono font-semibold mt-1 text-[var(--text-primary)]">
                   {scan.tls_info.host}:{scan.tls_info.port}
                 </dd>
               </div>
               <div className="sentinel-card-elevated p-3">
-                <dt className="text-[var(--text-muted)]">Cipher Suite</dt>
-                <dd className="font-mono mt-1 truncate">{scan.tls_info.cipher_name || 'N/A'}</dd>
+                <dt className="text-[var(--text-secondary)]">Cipher Suite</dt>
+                <dd className="font-mono mt-1 truncate text-[var(--text-primary)]">
+                  {scan.tls_info.cipher_name || 'N/A'}
+                </dd>
               </div>
               <div className="sentinel-card-elevated p-3">
-                <dt className="text-[var(--text-muted)]">Certificate Expiry</dt>
-                <dd className="font-mono mt-1">
+                <dt className="text-[var(--text-secondary)]">Certificate Expiry</dt>
+                <dd className="font-mono mt-1 text-[var(--text-primary)]">
                   {scan.tls_info.days_until_expiry != null
                     ? `${scan.tls_info.days_until_expiry} days left`
                     : 'N/A'}
@@ -255,10 +301,17 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
         <div className="sentinel-card p-5">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <ShieldBan className="w-4 h-4 text-rose-400" aria-hidden="true" />
+              <ShieldBan
+                className="w-4 h-4"
+                style={{ color: 'var(--tone-rose-text)' }}
+                aria-hidden="true"
+              />
               <h3 className="text-sm font-bold">ScopeGuard Quarantine Log</h3>
             </div>
-            <span className="text-xs font-mono text-rose-400">
+            <span
+              className="text-xs font-mono font-semibold"
+              style={{ color: 'var(--tone-rose-text)' }}
+            >
               {scan.blocked_urls.length} blocked
             </span>
           </div>
@@ -271,8 +324,13 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
               {scan.blocked_urls.map((b, i) => (
                 <li key={i} className="sentinel-card-elevated p-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <code className="text-rose-400 truncate">{b.url}</code>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 shrink-0">
+                    <code
+                      className="truncate font-semibold"
+                      style={{ color: 'var(--tone-rose-text)' }}
+                    >
+                      {b.url}
+                    </code>
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded tone-rose shrink-0">
                       {b.context}
                     </span>
                   </div>
@@ -287,7 +345,11 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
       {/* Discovered Assets Inventory */}
       <div className="sentinel-card p-5">
         <div className="flex items-center gap-2 mb-3">
-          <Globe className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+          <Globe
+            className="w-4 h-4"
+            style={{ color: 'var(--tone-cyan-text)' }}
+            aria-hidden="true"
+          />
           <h3 className="text-sm font-bold">Scoped Asset Inventory ({scan.assets.length})</h3>
         </div>
         <div className="overflow-x-auto">
@@ -306,19 +368,19 @@ export function AttackSurfaceGraph({ scan }: { scan: ScanRun }) {
             <tbody>
               {scan.assets.map((a, idx) => (
                 <tr key={a.url + idx}>
-                  <td className="font-mono text-xs">{a.final_url}</td>
-                  <td className="font-mono text-xs">{a.status_code ?? 'ERR'}</td>
-                  <td className="text-xs">{a.page_type}</td>
-                  <td className="font-mono text-xs">{a.depth}</td>
-                  <td className="font-mono text-xs">
+                  <td className="font-mono text-xs text-[var(--text-primary)]">{a.final_url}</td>
+                  <td className="font-mono text-xs text-[var(--text-primary)]">{a.status_code ?? 'ERR'}</td>
+                  <td className="text-xs text-[var(--text-secondary)]">{a.page_type}</td>
+                  <td className="font-mono text-xs text-[var(--text-secondary)]">{a.depth}</td>
+                  <td className="font-mono text-xs text-[var(--text-secondary)]">
                     {(a.response_bytes / 1024).toFixed(1)} KB
                     {a.truncated && (
-                      <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">
+                      <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded tone-amber">
                         TRUNCATED
                       </span>
                     )}
                   </td>
-                  <td className="font-mono text-xs">{a.response_time_ms.toFixed(1)} ms</td>
+                  <td className="font-mono text-xs text-[var(--text-secondary)]">{a.response_time_ms.toFixed(1)} ms</td>
                 </tr>
               ))}
             </tbody>

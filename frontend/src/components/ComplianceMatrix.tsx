@@ -27,7 +27,11 @@ export function ComplianceMatrix({
     <div className="space-y-6">
       <div className="sentinel-card p-5">
         <div className="flex items-center gap-2 mb-1">
-          <Scale className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+          <Scale
+            className="w-4 h-4"
+            style={{ color: 'var(--tone-cyan-text)' }}
+            aria-hidden="true"
+          />
           <h2 className="text-base font-bold">
             Multi-Framework Compliance Alignment
           </h2>
@@ -46,21 +50,33 @@ export function ComplianceMatrix({
                 className="rounded-xl p-4 border flex flex-col justify-between gap-3"
                 style={{
                   borderColor:
-                    count > 0 ? 'rgba(249, 115, 22, 0.38)' : 'rgba(16, 185, 129, 0.30)',
+                    count > 0 ? 'var(--tone-orange-border)' : 'var(--tone-emerald-border)',
                   background:
-                    count > 0 ? 'rgba(249, 115, 22, 0.06)' : 'rgba(16, 185, 129, 0.05)',
+                    count > 0 ? 'var(--tone-orange-bg)' : 'var(--tone-emerald-bg)',
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs font-bold leading-snug">{cat}</span>
+                  <span className="text-xs font-bold leading-snug text-[var(--text-primary)]">
+                    {cat}
+                  </span>
                   {count > 0 ? (
-                    <ShieldAlert className="w-4 h-4 text-orange-400 shrink-0" />
+                    <ShieldAlert
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: 'var(--tone-orange-text)' }}
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: 'var(--tone-emerald-text)' }}
+                      aria-hidden="true"
+                    />
                   )}
                 </div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-2xl font-display font-extrabold font-mono">{count}</span>
+                  <span className="text-2xl font-display font-extrabold font-mono text-[var(--text-primary)]">
+                    {count}
+                  </span>
                   <span className="text-[11px] text-[var(--text-secondary)]">
                     {count > 0 ? 'finding(s) mapped' : 'no passive gaps'}
                   </span>
@@ -76,7 +92,9 @@ export function ComplianceMatrix({
         <div className="sentinel-card p-5">
           <h3 className="text-sm font-bold mb-3">ISO/IEC 27001:2022 Annex A Controls Impacted</h3>
           {Object.keys(isoMap).length === 0 ? (
-            <p className="text-xs text-emerald-400">All observed passive checks conform cleanly.</p>
+            <p className="text-xs font-medium" style={{ color: 'var(--tone-emerald-text)' }}>
+              All observed passive checks conform cleanly.
+            </p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {Object.entries(isoMap)
@@ -86,8 +104,13 @@ export function ComplianceMatrix({
                     key={ctrl}
                     className="sentinel-card-elevated px-3 py-2 flex items-center gap-2 text-xs"
                   >
-                    <code className="font-bold text-emerald-400">ISO {ctrl}</code>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 font-mono text-[11px]">
+                    <code
+                      className="font-bold"
+                      style={{ color: 'var(--tone-emerald-text)' }}
+                    >
+                      ISO {ctrl}
+                    </code>
+                    <span className="px-1.5 py-0.5 rounded tone-emerald font-mono text-[11px] font-semibold">
                       {cnt}
                     </span>
                   </div>
@@ -99,7 +122,9 @@ export function ComplianceMatrix({
         <div className="sentinel-card p-5">
           <h3 className="text-sm font-bold mb-3">NIST CSF 2.0 Subcategories Impacted</h3>
           {Object.keys(nistMap).length === 0 ? (
-            <p className="text-xs text-emerald-400">No NIST CSF 2.0 passive hardening gaps flagged.</p>
+            <p className="text-xs font-medium" style={{ color: 'var(--tone-emerald-text)' }}>
+              No NIST CSF 2.0 passive hardening gaps flagged.
+            </p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {Object.entries(nistMap)
@@ -109,8 +134,13 @@ export function ComplianceMatrix({
                     key={ctrl}
                     className="sentinel-card-elevated px-3 py-2 flex items-center gap-2 text-xs"
                   >
-                    <code className="font-bold text-cyan-400">NIST {ctrl}</code>
-                    <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 font-mono text-[11px]">
+                    <code
+                      className="font-bold"
+                      style={{ color: 'var(--tone-cyan-text)' }}
+                    >
+                      NIST {ctrl}
+                    </code>
+                    <span className="px-1.5 py-0.5 rounded tone-cyan font-mono text-[11px] font-semibold">
                       {cnt}
                     </span>
                   </div>
@@ -139,16 +169,33 @@ export function ComplianceMatrix({
             </thead>
             <tbody>
               {scan.findings.map((f) => (
-                <tr key={f.finding_id} onClick={() => onInspectFinding(f)} className="cursor-pointer">
-                  <td className="font-mono text-xs text-cyan-400 font-semibold">{f.finding_id}</td>
+                <tr
+                  key={f.finding_id}
+                  tabIndex={0}
+                  onClick={() => onInspectFinding(f)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      onInspectFinding(f)
+                    }
+                  }}
+                  aria-label={`Inspect finding ${f.finding_id}: ${f.title}`}
+                  className="cursor-pointer"
+                >
+                  <td
+                    className="font-mono text-xs font-semibold"
+                    style={{ color: 'var(--tone-cyan-text)' }}
+                  >
+                    {f.finding_id}
+                  </td>
                   <td>
                     <SeverityBadge severity={f.severity} />
                   </td>
-                  <td className="text-xs font-medium">{f.title}</td>
-                  <td className="text-xs">{f.compliance.owasp_top10_2025}</td>
-                  <td className="font-mono text-xs">{f.compliance.owasp_wstg}</td>
-                  <td className="font-mono text-xs">{f.compliance.iso27001_2022.join(', ')}</td>
-                  <td className="font-mono text-xs">{f.compliance.nist_csf_2.join(', ')}</td>
+                  <td className="text-xs font-medium text-[var(--text-primary)]">{f.title}</td>
+                  <td className="text-xs text-[var(--text-primary)]">{f.compliance.owasp_top10_2025}</td>
+                  <td className="font-mono text-xs text-[var(--text-secondary)]">{f.compliance.owasp_wstg}</td>
+                  <td className="font-mono text-xs text-[var(--text-secondary)]">{f.compliance.iso27001_2022.join(', ')}</td>
+                  <td className="font-mono text-xs text-[var(--text-secondary)]">{f.compliance.nist_csf_2.join(', ')}</td>
                 </tr>
               ))}
             </tbody>
