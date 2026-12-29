@@ -7,7 +7,7 @@
 [![React + TypeScript](https://img.shields.io/badge/UI-React%2019%20%2B%20Tailwind-06B6D4?logo=react&logoColor=white)](https://react.dev/)
 [![Streamlit Companion](https://img.shields.io/badge/Companion-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![OWASP Top 10:2025](https://img.shields.io/badge/Standards-OWASP%202025%20%7C%20ISO%2027001%20%7C%20NIST%20CSF%202.0-10B981)](#multi-framework-compliance-mapping)
-[![Tests](https://img.shields.io/badge/Pytest-23%2F23%20Passing-22C55E)](#quantitative-evaluation-measured-results)
+[![Tests](https://img.shields.io/badge/Pytest-63%2F63%20Passing-22C55E)](#quantitative-evaluation-measured-results)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-sentinel--security--agent.vercel.app-0EA5E9?logo=vercel&logoColor=white)](https://sentinel-security-agent.vercel.app)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-sentinel--security--agent-181717?logo=github&logoColor=white)](https://github.com/subhaadeep/sentinel-security-agent)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/subhaadeep/sentinel-security-agent)
@@ -41,6 +41,13 @@
 | Quantitative Benchmark (100% Measured Targets) | Settings, AI Providers, ZAP & Altare.gg DB |
 | :---: | :---: |
 | ![Evaluation Suite](docs/screenshots/06_evaluation_suite.png) | ![Settings & Altare DB](docs/screenshots/07_settings_altare_db.png) |
+
+### Deep Scan Mode & Modular Intelligence Views (8 Engines)
+![Sentinel Deep Scan Command Center](docs/screenshots/08_deep_scan_command_center.png)
+
+| API Surface, OpenAPI/GraphQL & JS Bundle Intel | TLS Crypto Grade, WAF/CDN & DNS Posture |
+| :---: | :---: |
+| ![Deep Intel API and JS](docs/screenshots/09_deep_intel_api_js.png) | ![Deep Intel TLS and WAF](docs/screenshots/10_deep_intel_tls_waf.png) |
 
 ---
 
@@ -152,7 +159,10 @@ Open **[http://127.0.0.1:8080](http://127.0.0.1:8080)** and click **"Demo Lab"**
 
 ### 3. Companion Streamlit Dashboard (Synopsis Slide 7 / Week 5 UI)
 
+Install the optional Streamlit extra first (not included in core `requirements.txt`):
+
 ```bash
+pip install -e ".[streamlit]"
 sentinel streamlit --port 8501
 ```
 
@@ -173,6 +183,9 @@ sentinel scan --target https://approved-target.example/ --authorized --modules a
 
 # List all 8 specialized scan engines and their check coverage
 sentinel modules
+
+# List all 6 safe scan profiles and their budgets/modules
+sentinel profiles
 
 # Run standalone Sentinel Dojo local lab server
 sentinel dojo --mode vulnerable --port 8099
@@ -195,10 +208,10 @@ Measured empirically against `fixtures/dojo_app.py` + `fixtures/ground_truth.jso
 | Finding Precision (Zero Clean FPs) | >= 90% | **100.0%** (0 FPs on `/clean`) | **PASS** |
 | AI Evidence Fidelity | >= 95% | **100.0%** | **PASS** |
 | Report Completeness (JSON/HTML/SARIF/MD) | 100% | **100.0%** | **PASS** |
-| Regression Consistency (`Vuln -> Fixed`) | >= 95% | **100.0%** (31 resolved, 0 regressed, `+85.5` score) | **PASS** |
+| Regression Consistency (`Vuln -> Fixed`) | >= 95% | **100.0%** (33 resolved, 0 regressed, `31.5 -> 84.0`, `+52.5` score) | **PASS** |
 | Deterministic Reproducibility | 100% | **100.0%** (exact fingerprint match) | **PASS** |
 
-All 4 **Mandatory Safety Demonstrations** (out-of-scope redirect blocked, prompt injection neutralized without scope escape, oversized/timeout responses handled without crashing, malformed/severity-elevating AI rejected) are **VERIFIED** by automated tests (`pytest -v` — 23/23 passing).
+All 4 **Mandatory Safety Demonstrations** (out-of-scope redirect blocked, prompt injection neutralized without scope escape, oversized/timeout responses handled without crashing, malformed/severity-elevating AI rejected) are **VERIFIED** by automated tests (`pytest -v` — **63/63 passing across 8 test files**).
 
 ---
 
@@ -228,10 +241,11 @@ sentinel/
 └── evaluation.py    # 5-experiment quantitative benchmark harness
 frontend/            # React 19 + TypeScript + Vite + Tailwind CSS Command Center source
 fixtures/            # Sentinel Dojo controlled vulnerable/remediated test app & ground_truth.json
-tests/               # 23 automated unit, safety, integration, and benchmark tests
+tests/               # 63 automated tests across 8 files (incl. calibrated scoring, deep scan & audit regressions)
 deploy/altare/       # Altare.gg free-tier Docker Compose, env template, and startup script
 config/              # Safe scan profiles and Nyutron Labs example scope YAML
-docs/                # Architecture, STRIDE Threat Model, Requirements, Evaluation Report, 14-Slide Outline, Altare Guide & Real Screenshots
+docs/                # Architecture, STRIDE Threat Model, Requirements, Evaluation Report, 14-Slide Outline, Altare Guide & 10 Screenshots
+SENTINEL_PROJECT_PPT_GUIDE.txt  # Plain-text 16-slide copy-paste master presentation guide & viva Q&A
 ```
 
 ---

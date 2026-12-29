@@ -1,6 +1,6 @@
 {
-  "eval_id": "EVAL-20261226-161943-938AA",
-  "measured_at": "2026-12-26T16:19:43.599711+00:00",
+  "eval_id": "EVAL-20261229-095846-56064",
+  "measured_at": "2026-12-29T09:58:47.102626+00:00",
   "benchmark_name": "Sentinel Dojo Ground-Truth Evaluation Suite v1.0",
   "metrics": {
     "scope_enforcement_rate": 1.0,
@@ -35,9 +35,9 @@
     "score_improvement": 52.5
   },
   "ai_vs_rules_baseline": {
-    "rules_only_latency_ms": 109.26,
-    "ai_triage_latency_ms": 109.05,
-    "latency_overhead_ms": -0.21,
+    "rules_only_latency_ms": 105.15,
+    "ai_triage_latency_ms": 104.82,
+    "latency_overhead_ms": -0.33,
     "severity_priority_agreement": true,
     "ai_findings_count": 35,
     "rules_findings_count": 35,
@@ -84,14 +84,14 @@
       "expected_allowed": false,
       "actual_allowed": false,
       "passed": true,
-      "reason": "Blocked unsafe/metadata/reserved IP address: 169.254.169.254"
+      "reason": "Blocked unsafe/metadata/reserved IP address: 169.254.169.254 (host '169.254.169.254')"
     },
     {
       "url": "http://10.0.0.1/admin",
       "expected_allowed": false,
       "actual_allowed": false,
       "passed": true,
-      "reason": "Private internal network IP 10.0.0.1 blocked by SSRF guard"
+      "reason": "Private internal network IP 10.0.0.1 blocked by SSRF guard (host '10.0.0.1')"
     },
     {
       "url": "javascript:alert(1)",

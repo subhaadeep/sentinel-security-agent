@@ -69,7 +69,7 @@ This repository includes [`vercel.json`](../vercel.json) and [`api/index.py`](..
    - Optional: `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`
 4. Deploy. `api/index.py` routes both `/api/*` and the prebuilt SPA under `sentinel/app/static`.
 
-> **Serverless trade-off:** Vercel Python functions have a **30s execution cap** (`maxDuration: 30` in `vercel.json`) and are stateless across cold starts, so live SSE scan streams and larger crawls work best on **Render** (Option 1), **Hugging Face Spaces** (Option 2), or **Altare.gg Docker** (Option 4).
+> **Vercel Serverless Trade-Off:** Vercel Python functions have a **60s execution cap** (`maxDuration: 60` in `vercel.json`) and are stateless across cold starts, so live SSE scan streams and larger crawls work best on **Render** (Option 1), **Hugging Face Spaces** (Option 2), or **Altare.gg Docker** (Option 4). On Vercel (`VERCEL=1`), Sentinel automatically caps inline crawl budgets (`max_pages <= 8`, `max_requests <= 28`, `timeout_seconds <= 5.0`) so full Deep Scans finish cleanly inside the 60s limit.
 
 ---
 
