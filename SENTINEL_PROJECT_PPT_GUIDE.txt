@@ -854,6 +854,12 @@ live-QA, and documentation audit — uncovering and fixing real P0/P1/P2 bugs:
    - Overhauled Light Mode colors to semantic CSS variables across all views/SVG
      (zero dark-only hardcoded Tailwind tones left).
    - Fixed mobile 390px horizontal overflow on SettingsView (`scrollWidth: 390`).
+   - Added full mobile/tablet/desktop responsive overhaul (commit `5254455`):
+     `viewport-fit=cover`, iOS anti-zoom (16px inputs <640px), bottom-sheet
+     dialogs, slide-over navigation drawer, fixed 5-button MobileBottomNav,
+     mobile card layouts for Findings & Compliance tables, clean 2-row TopBar
+     with symmetric 320px Export menu, and 0 overflow verified at 320px,
+     390px, 768px & 1440px (0 console/page/network errors).
    - Added responsive Export dropdown across all viewports (incl. Markdown).
    - Added Retest Diff target-mismatch warning banner + `improved` state.
    - Added keyboard accessibility (Enter/Space) on table rows, inline delete
@@ -1101,7 +1107,8 @@ Bullets:
     Findings & Review, Deep Intelligence, Attack Surface, Compliance Matrix,
     Retest Diff Lab, Prompt Shield, Evaluation Suite, Settings & DB.
   * UX Highlights: Hero Quick-Scan Bar, grouped findings, WCAG AA Dark & Light
-    themes, keyboard-accessible rows, mobile 390px support (zero overflow).
+    themes, keyboard-accessible rows, mobile/tablet/desktop responsive UI
+    (320px-1440px+ drawer, bottom nav, cards, bottom-sheet modals; 0 overflow).
   * 4 Client-Ready Exports (with serverless Blob fallbacks!):
     Interactive HTML | Canonical JSON (incl. deep_intel) | SARIF 2.1.0 | Markdown
   * Dual Frontends + CLI: FastAPI + React Command Center, optional Streamlit
